@@ -33,4 +33,7 @@ public sealed record FtlFilterOptionsDto(
     IReadOnlyList<string> Clients,
     IReadOnlyList<string> Transporters,
     IReadOnlyList<string> Terminals,
-    IReadOnlyList<string> Users);
+    IReadOnlyList<string> Users,
+    IReadOnlyList<string> Destinations,
+    IReadOnlyList<string> Aods,
+    IReadOnlyList<string> CustomsAreas);

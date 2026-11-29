@@ -2,6 +2,7 @@ using BuildingBlocks.Application;
 using BuildingBlocks.Application.Abstractions;
 using CustomsClearance.Application.Abstractions;
 using CustomsClearance.Application.Abstractions.Repositories;
+using CustomsClearance.Application.CustomsShipments.SoftLock;
 using MediatR;
 
 namespace CustomsClearance.Application.CustomsShipments.Inactive;
@@ -39,9 +40,15 @@ public sealed class DeactivateCustomsShipmentCommandHandler(
             // No resolvable user: the audit falls back to "User".
         }
 
+        // Soft lock: cannot deactivate a shipment another user is editing (the API answers 409 Conflict).
+        var now = clock.GetUtcNow().UtcDateTime;
+        if (CustomsShipmentLocks.IsLockedByOther(shipment, currentUser.UserId, now))
+            return Result.Failure(CustomsShipmentLocks.ConflictError("deactivate", shipment));
+
         try
         {
-            shipment.MarkAsInactive(userId, userName, clock.GetUtcNow().UtcDateTime);
+            shipment.MarkAsInactive(userId, userName, now);
+            shipment.ReleaseLock();
         }
         catch (InvalidOperationException ex)
         {

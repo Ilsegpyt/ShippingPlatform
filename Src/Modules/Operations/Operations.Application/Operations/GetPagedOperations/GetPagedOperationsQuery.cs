@@ -32,5 +32,8 @@ public sealed record GetPagedOperationsQuery(
     string? Customs = null,
     string? DateType = null,
     string? DateFrom = null,
-    string? DateTo = null)
+    string? DateTo = null,
+    string? RulesJson = null,
+    string? SortBy = null,
+    string? SortDirection = null)
     : IRequest<Result<PagedOperationsResponseDto>>;

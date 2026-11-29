@@ -38,6 +38,9 @@ public sealed class GetCustomsShipmentsQueryHandler(
                 pageSize,
                 search,
                 filter,
+                query.RulesJson,
+                query.SortBy,
+                query.SortDirection,
                 ct);
 
         var result = new PagedResult<CustomsShipmentListItem>(

@@ -1,4 +1,5 @@
 // Common Endpoints
+using Api.Modules.Operations.Fcl.GetFclFilterOptions;
 using Api.Modules.Operations.Common.CreateDestination;
 using Api.Modules.Operations.Common.CreateShippingLine;
 using Api.Modules.Operations.Common.DeactivateDestination;
@@ -127,6 +128,7 @@ public static class OperationsEndpoints
         ImportTripsEndpoint.Map(app);
         GetOperationCustomersEndpoint.Map(app);
         GetAllOperationsEndpoint.Map(app);
+        GetFclFilterOptionsEndpoint.Map(app);
         GetOperationByIdEndpoint.Map(app);
         GetDeliveredOperationsEndpoint.Map(app);
         GetAdvancedOperationsSearchEndpoint.Map(app);

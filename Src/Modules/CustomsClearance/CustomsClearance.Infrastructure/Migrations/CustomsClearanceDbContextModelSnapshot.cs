@@ -68,6 +68,12 @@ namespace CustomsClearance.Infrastructure.Migrations
                     b.Property<DateOnly?>("DeferredUntilDate")
                         .HasColumnType("date");
 
+                    b.Property<decimal?>("Egp")
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<decimal?>("Eur")
+                        .HasColumnType("decimal(18,2)");
+
                     b.Property<string>("Note")
                         .HasMaxLength(500)
                         .HasColumnType("nvarchar(500)");
@@ -85,6 +91,9 @@ namespace CustomsClearance.Infrastructure.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("nvarchar(200)");
 
+                    b.Property<decimal?>("Usd")
+                        .HasColumnType("decimal(18,2)");
+
                     b.HasKey("ShipmentId");
 
                     b.HasIndex("Status", "DeferredUntilDate")
@@ -94,7 +103,13 @@ namespace CustomsClearance.Infrastructure.Migrations
                         {
                             t.HasCheckConstraint("CK_CustomsFinanceRequests_DeferredUntilDate", "[Status] <> 'Deferred' OR [DeferredUntilDate] IS NOT NULL");
 
-                            t.HasCheckConstraint("CK_CustomsFinanceRequests_Status", "[Status] IN ('Pending', 'Approved', 'Deferred', 'OnHold')");
+                            t.HasCheckConstraint("CK_CustomsFinanceRequests_Egp", "[Egp] IS NULL OR [Egp] >= 0");
+
+                            t.HasCheckConstraint("CK_CustomsFinanceRequests_Eur", "[Eur] IS NULL OR [Eur] >= 0");
+
+                            t.HasCheckConstraint("CK_CustomsFinanceRequests_Status", "[Status] IN ('Pending', 'Approved', 'Deferred', 'OnHold', 'Draft')");
+
+                            t.HasCheckConstraint("CK_CustomsFinanceRequests_Usd", "[Usd] IS NULL OR [Usd] >= 0");
                         });
                 });
 
@@ -135,6 +150,16 @@ namespace CustomsClearance.Infrastructure.Migrations
 
                     b.Property<string>("LatestUpdate")
                         .HasColumnType("nvarchar(max)");
+
+                    b.Property<DateTime?>("LockedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("LockedByName")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<Guid?>("LockedByUserId")
+                        .HasColumnType("uniqueidentifier");
 
                     b.Property<string>("ReportType")
                         .IsRequired()

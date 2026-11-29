@@ -48,5 +48,6 @@ public enum CustomsFinanceStatus
     Pending = 1,
     Approved = 2,
     Deferred = 3,
-    OnHold = 4
+    OnHold = 4,
+    Draft = 5 // amounts saved from Forecast before any finance decision; treated like "no decision"
 }

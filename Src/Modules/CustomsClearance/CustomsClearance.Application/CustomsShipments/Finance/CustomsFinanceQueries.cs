@@ -21,16 +21,13 @@ public sealed class GetCustomsFinanceQueryHandler(
         var page = Math.Max(1, query.Pagination.PageNumber);
         var size = Math.Clamp(query.Pagination.PageSize, 1, 100);
 
-        var (items, totalCount) = await customsFinanceRepository.GetPagedAsync(
+        var (items, totalCount, totals) = await customsFinanceRepository.GetPagedAsync(
             query.Tab,
             today,
             query.Pagination.Search,
             page,
             size,
             ct);
-
-        // No amounts are stored yet, so every total is null.
-        var totals = new CustomsFinanceTotals(null, null, null);
 
         return Result.Success(
             new CustomsFinanceList(items, totalCount, page, size, today, totals));

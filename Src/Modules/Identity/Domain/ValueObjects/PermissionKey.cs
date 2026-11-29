@@ -103,6 +103,17 @@ public static class PermissionCatalog
     public static readonly PermissionKey CustomsShipmentsDelete =
         PermissionKey.Of("customsclearance.shipments.delete");
 
+    // Customs Finance (Super Admin only for now)
+    public static readonly PermissionKey CustomsFinanceView =
+        PermissionKey.Of("customsclearance.finance.view");
+
+    public static readonly PermissionKey CustomsFinanceEdit =
+        PermissionKey.Of("customsclearance.finance.edit");
+
+    // Take over another user's soft lock on a customs shipment (managers).
+    public static readonly PermissionKey CustomsShipmentsTakeOver =
+        PermissionKey.Of("customsclearance.shipments.takeover");
+
 
     // Website - Contact Inquiries
     public static readonly PermissionKey ContactInquiriesCreate =
@@ -315,6 +326,30 @@ public static class PermissionCatalog
         ReportsDownload
     ];
 
+    // Permissions available to Customs Clearance Operation Executive
+    public static readonly IReadOnlyCollection<PermissionKey> CustomsClearanceOperationExecutivePermissions =
+    [
+        CustomsShipmentsView,
+        CustomsShipmentsCreate,
+        CustomsShipmentsEdit,
+        CustomsShipmentsClose,
+        CustomsShipmentsDelete
+    ];
+
+    // Permissions available to Supervisor Customs Clearance Operation
+    public static readonly IReadOnlyCollection<PermissionKey> SupervisorCustomsClearanceOperationPermissions =
+    [
+        CustomsShipmentsView,
+        CustomsShipmentsCreate,
+        CustomsShipmentsEdit,
+        CustomsShipmentsClose,
+        CustomsShipmentsDelete,
+        CustomsShipmentsTakeOver,
+        ReportsView,
+        ReportsUpload,
+        ReportsDownload
+    ];
+
     // Permissions available to SubAccounts
     public static readonly IReadOnlyCollection<PermissionKey> SubAccountPermissions =
     [
@@ -387,6 +422,9 @@ public static class PermissionCatalog
         CustomsShipmentsEdit,
         CustomsShipmentsClose,
         CustomsShipmentsDelete,
+        CustomsFinanceView,
+        CustomsFinanceEdit,
+        CustomsShipmentsTakeOver,
 
         // Website - Contact Inquiries
         ContactInquiriesCreate,

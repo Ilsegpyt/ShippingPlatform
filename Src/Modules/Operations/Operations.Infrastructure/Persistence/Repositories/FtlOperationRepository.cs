@@ -4,6 +4,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using Microsoft.EntityFrameworkCore;
 using Operations.Application.Abstractions;
+using Operations.Domain.Common;
 using Operations.Domain.Entities.Ftl;
 using Operations.Domain.Enums;
 
@@ -156,7 +157,31 @@ public sealed class FtlOperationRepository(OperationsDbContext dbContext) : IFtl
                 .ToListAsync(ct);
         }
 
-        return new FtlFilterOptionsDto(clients, transporters, terminals, users);
+        var destinations = await query
+            .SelectMany(x => x.Shipments)
+            .Where(s => s.Destination != null && s.Destination.Trim() != "")
+            .Select(s => s.Destination!.Trim())
+            .Distinct()
+            .OrderBy(s => s)
+            .ToListAsync(ct);
+
+        var aods = await query
+            .SelectMany(x => x.Shipments)
+            .Where(s => s.AOD != null && s.AOD.Trim() != "")
+            .Select(s => s.AOD!.Trim())
+            .Distinct()
+            .OrderBy(s => s)
+            .ToListAsync(ct);
+
+        var customsAreas = await query
+            .SelectMany(x => x.Shipments)
+            .Where(s => s.CustomsArea != null && s.CustomsArea.Trim() != "")
+            .Select(s => s.CustomsArea!.Trim())
+            .Distinct()
+            .OrderBy(s => s)
+            .ToListAsync(ct);
+
+        return new FtlFilterOptionsDto(clients, transporters, terminals, users, destinations, aods, customsAreas);
     }
 
     public async Task<PagedFtlOperationsResult> GetPagedAsync(
@@ -561,25 +586,27 @@ public sealed class FtlOperationRepository(OperationsDbContext dbContext) : IFtl
         var cleanRef = term.StartsWith("OPS-", StringComparison.OrdinalIgnoreCase)
             ? term[4..]
             : term;
+        var idTerm = IdentifierNormalizer.Normalize(term) ?? term;
+        var hasRawTerm = !string.Equals(idTerm, term, StringComparison.Ordinal);
 
         return x =>
             EF.Functions.Like(x.Id.ToString(), $"%{cleanRef}%") ||
             (x.CreatedByName != null && EF.Functions.Like(x.CreatedByName, $"%{term}%")) ||
             x.Shipments.Any(s =>
-                (s.ShipmentNumber != null && EF.Functions.Like(s.ShipmentNumber, $"%{term}%")) ||
-                (s.HAWB != null && EF.Functions.Like(s.HAWB, $"%{term}%")) ||
-                (s.MAWB != null && EF.Functions.Like(s.MAWB, $"%{term}%")) ||
+                (s.ShipmentNumber != null && (EF.Functions.Like(s.ShipmentNumber, $"%{idTerm}%") || (hasRawTerm && EF.Functions.Like(s.ShipmentNumber, $"%{term}%")))) ||
+                (s.HAWB != null && (EF.Functions.Like(s.HAWB, $"%{idTerm}%") || (hasRawTerm && EF.Functions.Like(s.HAWB, $"%{term}%")))) ||
+                (s.MAWB != null && (EF.Functions.Like(s.MAWB, $"%{idTerm}%") || (hasRawTerm && EF.Functions.Like(s.MAWB, $"%{term}%")))) ||
                 (s.ClientName != null && EF.Functions.Like(s.ClientName, $"%{term}%")) ||
-                (s.CertificateNumber != null && EF.Functions.Like(s.CertificateNumber, $"%{term}%")) ||
+                (s.CertificateNumber != null && (EF.Functions.Like(s.CertificateNumber, $"%{idTerm}%") || (hasRawTerm && EF.Functions.Like(s.CertificateNumber, $"%{term}%")))) ||
                 (s.CustomsArea != null && EF.Functions.Like(s.CustomsArea, $"%{term}%")) ||
                 (s.Terminal != null && EF.Functions.Like(s.Terminal, $"%{term}%")) ||
                 (s.Destination != null && EF.Functions.Like(s.Destination, $"%{term}%")) ||
                 (s.AOD != null && EF.Functions.Like(s.AOD, $"%{term}%"))
             ) ||
             x.Trucks.Any(t =>
-                (t.TruckPlateNumber != null && EF.Functions.Like(t.TruckPlateNumber, $"%{term}%")) ||
+                (t.TruckPlateNumber != null && (EF.Functions.Like(t.TruckPlateNumber, $"%{idTerm}%") || (hasRawTerm && EF.Functions.Like(t.TruckPlateNumber, $"%{term}%")))) ||
                 (t.DriverName != null && EF.Functions.Like(t.DriverName, $"%{term}%")) ||
-                (t.DriverMobile != null && EF.Functions.Like(t.DriverMobile, $"%{term}%")) ||
+                (t.DriverMobile != null && (EF.Functions.Like(t.DriverMobile, $"%{idTerm}%") || (hasRawTerm && EF.Functions.Like(t.DriverMobile, $"%{term}%")))) ||
                 (t.TransporterName != null && EF.Functions.Like(t.TransporterName, $"%{term}%")) ||
                 t.Updates.Any(u => u.Note != null && EF.Functions.Like(u.Note, $"%{term}%"))
             );
@@ -636,6 +663,9 @@ public sealed class FtlOperationRepository(OperationsDbContext dbContext) : IFtl
     private static Expression<Func<FtlOperation, bool>>? BuildSingleRulePredicate(string key, string term)
     {
         var k = key.Trim().ToLowerInvariant();
+        var idTerm = IdentifierNormalizer.Normalize(term) ?? term;
+        var hasRawTerm = !string.Equals(idTerm, term, StringComparison.Ordinal);
+
         switch (k)
         {
             case "__all":
@@ -658,7 +688,7 @@ public sealed class FtlOperationRepository(OperationsDbContext dbContext) : IFtl
                 return null;
 
             case "shipno":
-                return x => x.Shipments.Any(s => s.ShipmentNumber != null && EF.Functions.Like(s.ShipmentNumber, $"%{term}%"));
+                return x => x.Shipments.Any(s => s.ShipmentNumber != null && (EF.Functions.Like(s.ShipmentNumber, $"%{idTerm}%") || (hasRawTerm && EF.Functions.Like(s.ShipmentNumber, $"%{term}%"))));
 
             case "vol":
                 if (int.TryParse(term, out var volVal))
@@ -676,7 +706,7 @@ public sealed class FtlOperationRepository(OperationsDbContext dbContext) : IFtl
                 return _ => false;
 
             case "cert":
-                return x => x.Shipments.Any(s => s.CertificateNumber != null && EF.Functions.Like(s.CertificateNumber, $"%{term}%"));
+                return x => x.Shipments.Any(s => s.CertificateNumber != null && (EF.Functions.Like(s.CertificateNumber, $"%{idTerm}%") || (hasRawTerm && EF.Functions.Like(s.CertificateNumber, $"%{term}%"))));
 
             case "customs":
                 return x => x.Shipments.Any(s => s.CustomsArea != null && EF.Functions.Like(s.CustomsArea, $"%{term}%"));
@@ -687,10 +717,10 @@ public sealed class FtlOperationRepository(OperationsDbContext dbContext) : IFtl
             case "mawb":
             case "bl":
             case "booking":
-                return x => x.Shipments.Any(s => s.MAWB != null && EF.Functions.Like(s.MAWB, $"%{term}%"));
+                return x => x.Shipments.Any(s => s.MAWB != null && (EF.Functions.Like(s.MAWB, $"%{idTerm}%") || (hasRawTerm && EF.Functions.Like(s.MAWB, $"%{term}%"))));
 
             case "hawb":
-                return x => x.Shipments.Any(s => s.HAWB != null && EF.Functions.Like(s.HAWB, $"%{term}%"));
+                return x => x.Shipments.Any(s => s.HAWB != null && (EF.Functions.Like(s.HAWB, $"%{idTerm}%") || (hasRawTerm && EF.Functions.Like(s.HAWB, $"%{term}%"))));
 
             case "line":
                 return x => x.Shipments.Any(s => s.Terminal != null && EF.Functions.Like(s.Terminal, $"%{term}%"));
@@ -709,13 +739,13 @@ public sealed class FtlOperationRepository(OperationsDbContext dbContext) : IFtl
 
             case "car":
             case "cntr":
-                return x => x.Trucks.Any(t => t.TruckPlateNumber != null && EF.Functions.Like(t.TruckPlateNumber, $"%{term}%"));
+                return x => x.Trucks.Any(t => t.TruckPlateNumber != null && (EF.Functions.Like(t.TruckPlateNumber, $"%{idTerm}%") || (hasRawTerm && EF.Functions.Like(t.TruckPlateNumber, $"%{term}%"))));
 
             case "driver":
                 return x => x.Trucks.Any(t => t.DriverName != null && EF.Functions.Like(t.DriverName, $"%{term}%"));
 
             case "mob":
-                return x => x.Trucks.Any(t => t.DriverMobile != null && EF.Functions.Like(t.DriverMobile, $"%{term}%"));
+                return x => x.Trucks.Any(t => t.DriverMobile != null && (EF.Functions.Like(t.DriverMobile, $"%{idTerm}%") || (hasRawTerm && EF.Functions.Like(t.DriverMobile, $"%{term}%"))));
 
             case "missdoc":
                 return x => x.Shipments.Any(s => s.MissingDocs != null && EF.Functions.Like(s.MissingDocs, $"%{term}%"));

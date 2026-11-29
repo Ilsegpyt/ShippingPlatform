@@ -23,6 +23,74 @@ public sealed record ExcludeCustomsFinanceCommand(
 // Restore: an excluded (Deferred / OnHold) shipment goes back to the request list as Pending.
 public sealed record RestoreCustomsFinanceCommand(Guid ShipmentId) : IRequest<Result>;
 
+// Amounts: editable from Forecast and Finance Request (blank = null). Not on approved requests.
+public sealed record UpdateCustomsFinanceAmountsCommand(
+    Guid ShipmentId,
+    decimal? Egp,
+    decimal? Eur,
+    decimal? Usd)
+    : IRequest<Result>;
+
+public sealed class UpdateCustomsFinanceAmountsCommandValidator : AbstractValidator<UpdateCustomsFinanceAmountsCommand>
+{
+    public UpdateCustomsFinanceAmountsCommandValidator()
+    {
+        RuleFor(x => x.ShipmentId).NotEmpty();
+
+        RuleFor(x => x.Egp)
+            .GreaterThanOrEqualTo(0).WithMessage("EGP cannot be negative.")
+            .PrecisionScale(18, 2, true).WithMessage("EGP allows up to 2 decimal places.")
+            .When(x => x.Egp is not null);
+
+        RuleFor(x => x.Eur)
+            .GreaterThanOrEqualTo(0).WithMessage("EUR cannot be negative.")
+            .PrecisionScale(18, 2, true).WithMessage("EUR allows up to 2 decimal places.")
+            .When(x => x.Eur is not null);
+
+        RuleFor(x => x.Usd)
+            .GreaterThanOrEqualTo(0).WithMessage("USD cannot be negative.")
+            .PrecisionScale(18, 2, true).WithMessage("USD allows up to 2 decimal places.")
+            .When(x => x.Usd is not null);
+    }
+}
+
+public sealed class UpdateCustomsFinanceAmountsCommandHandler(
+    ICustomsFinanceRepository customsFinanceRepository,
+    ICustomsClearanceUnitOfWork customsClearanceUnitOfWork,
+    ICurrentUser currentUser,
+    TimeProvider clock)
+    : IRequestHandler<UpdateCustomsFinanceAmountsCommand, Result>
+{
+    public async Task<Result> Handle(UpdateCustomsFinanceAmountsCommand cmd, CancellationToken ct)
+    {
+        if (!await customsFinanceRepository.IsOpenOceanImportAsync(cmd.ShipmentId, ct))
+            return Result.Failure(CustomsFinanceRules.NotEligible);
+
+        var request = await customsFinanceRepository.GetForUpdateAsync(cmd.ShipmentId, ct);
+        if (request is null)
+        {
+            // Draft, not Pending: Pending is reserved for Restore and would put the shipment on the request list early.
+            request = new CustomsFinanceRequest { ShipmentId = cmd.ShipmentId, Status = CustomsFinanceStatus.Draft };
+            customsFinanceRepository.Add(request);
+        }
+        else if (request.Status == CustomsFinanceStatus.Approved)
+        {
+            return Result.Failure("Approved finance requests cannot have amounts edited; exclude the request first.");
+        }
+
+        // Status (Draft / Pending / Deferred / OnHold) stays as it is.
+        request.Egp = cmd.Egp;
+        request.Eur = cmd.Eur;
+        request.Usd = cmd.Usd;
+        request.UpdatedAtUtc = clock.GetUtcNow().UtcDateTime;
+        request.UpdatedByName = await CustomsFinanceRules.UserNameAsync(currentUser, ct);
+
+        await customsClearanceUnitOfWork.SaveChangesAsync(ct);
+
+        return Result.Success();
+    }
+}
+
 public sealed class ApproveCustomsFinanceCommandValidator : AbstractValidator<ApproveCustomsFinanceCommand>
 {
     public ApproveCustomsFinanceCommandValidator()

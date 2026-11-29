@@ -1,5 +1,6 @@
 using System.Linq.Expressions;
 using CustomsClearance.Application.Abstractions.Repositories;
+using CustomsClearance.Application.CustomsShipments.GetCustomsFilterOptions;
 using CustomsClearance.Application.CustomsShipments.Inactive;
 using CustomsClearance.Domain.Entities;
 using CustomsClearance.Domain.Enums;
@@ -27,25 +28,29 @@ public sealed class CustomsShipmentRepository(CustomsClearanceDbContext dbContex
         int pageSize,
         string? search = null,
         Expression<Func<CustomsShipment, bool>>? filter = null,
+        string? rulesJson = null,
+        string? sortBy = null,
+        string? sortDirection = null,
         CancellationToken ct = default)
     {
         var query = dbContext.CustomsShipments
             .AsNoTracking()
             .Where(x => x.ReportType == reportType && x.Status == status);
 
+        // Alert chip, quick search and rules all narrow the same query (AND).
         if (filter is not null)
             query = query.Where(filter);
 
         query = ApplySearch(query, search);
 
-        // Open Ocean Import: nearest ETA first, so shipments needing action stay on top.
-        query = reportType == ReportType.OceanImport && status == CustomsShipmentStatus.Open
-            ? query
-                .OrderBy(x => x.OceanImportDetails!.EtaDate)
-                .ThenByDescending(x => x.CreatedAtUtc)
-            : query.OrderByDescending(x => x.CreatedAtUtc);
+        var rules = CustomsShipmentQueryRules.BuildRulesPredicate(rulesJson);
+        if (rules is not null)
+            query = query.Where(rules);
 
         var totalCount = await query.CountAsync(ct);
+
+        // Sorted in SQL over all pages, before Skip / Take.
+        query = CustomsShipmentQueryRules.ApplySort(query, reportType, status, sortBy, sortDirection);
 
         var items = await query
             .Include(x => x.OceanImportDetails)
@@ -58,6 +63,26 @@ public sealed class CustomsShipmentRepository(CustomsClearanceDbContext dbContex
             .ToListAsync(ct);
 
         return (items, totalCount);
+    }
+
+    public async Task<IReadOnlyList<CustomsShipment>> GetForDashboardAsync(
+        ReportType? reportType,
+        CancellationToken ct = default)
+    {
+        // The global query filter already hides inactive (soft-deleted) shipments.
+        var query = dbContext.CustomsShipments.AsNoTracking();
+
+        if (reportType is { } rt)
+            query = query.Where(x => x.ReportType == rt);
+
+        return await query
+            .OrderByDescending(x => x.CreatedAtUtc)
+            .Include(x => x.OceanImportDetails)
+            .Include(x => x.OceanExportDetails)
+            .Include(x => x.DomesticImportDetails)
+            .Include(x => x.Containers.OrderBy(c => c.Ordinal))
+            .AsSplitQuery()
+            .ToListAsync(ct);
     }
 
     public async Task<int> CountAsync(
@@ -79,21 +104,89 @@ public sealed class CustomsShipmentRepository(CustomsClearanceDbContext dbContex
         if (string.IsNullOrWhiteSpace(search))
             return query;
 
-        var s = search.Trim();
-        return query.Where(x =>
-            EF.Functions.Like(x.ShipmentNumber!, $"%{s}%") ||
-            EF.Functions.Like(x.CertificateNumber!, $"%{s}%") ||
-            EF.Functions.Like(x.LatestUpdate!, $"%{s}%") ||
-            (x.OceanImportDetails != null && (
-                EF.Functions.Like(x.OceanImportDetails.AcidNumber!, $"%{s}%") ||
-                EF.Functions.Like(x.OceanImportDetails.Mbl, $"%{s}%") ||
-                EF.Functions.Like(x.OceanImportDetails.Hbl!, $"%{s}%"))) ||
-            (x.OceanExportDetails != null && (
-                EF.Functions.Like(x.OceanExportDetails.BookingNumber, $"%{s}%") ||
-                EF.Functions.Like(x.OceanExportDetails.CommercialInvoiceNumber, $"%{s}%"))) ||
-            (x.DomesticImportDetails != null &&
-                EF.Functions.Like(x.DomesticImportDetails.CommercialInvoiceNumber, $"%{s}%")));
+        return query.Where(CustomsShipmentQueryRules.QuickSearch(search.Trim()));
     }
+
+    public async Task<CustomsFilterOptions> GetFilterOptionsAsync(
+        ReportType? reportType,
+        CustomsShipmentStatus? status,
+        bool isDeleted,
+        CancellationToken ct = default)
+    {
+        // Values that exist on shipments of this tab only (not the master lookups).
+        var query = isDeleted
+            ? dbContext.CustomsShipments.IgnoreQueryFilters().AsNoTracking().Where(x => x.IsDeleted)
+            : dbContext.CustomsShipments.AsNoTracking();
+
+        if (reportType is { } rt)
+            query = query.Where(x => x.ReportType == rt);
+        if (status is { } st)
+            query = query.Where(x => x.Status == st);
+
+        var hasImport = reportType is null or ReportType.OceanImport;
+        var hasExport = reportType is null or ReportType.OceanExport;
+        var empty = (IReadOnlyList<string>)Array.Empty<string>();
+
+        // Sequential: one DbContext cannot run queries in parallel.
+        var clientIds = await query.Select(x => x.ClientId).Distinct().ToListAsync(ct);
+
+        var importPods = hasImport ? await DistinctText(query.Select(x => x.OceanImportDetails!.Pod), ct) : empty;
+        var exportPods = hasExport ? await DistinctText(query.Select(x => x.OceanExportDetails!.Pod), ct) : empty;
+        var pols = hasExport ? await DistinctText(query.Select(x => x.OceanExportDetails!.Pol), ct) : empty;
+        var customsAreas = hasExport ? await DistinctText(query.Select(x => x.OceanExportDetails!.CustomsArea), ct) : empty;
+        var shippingLines = hasImport ? await DistinctText(query.Select(x => x.OceanImportDetails!.ShippingLine), ct) : empty;
+        var terminals = hasImport ? await DistinctText(query.Select(x => x.OceanImportDetails!.Terminal), ct) : empty;
+        var tracks = hasImport ? await DistinctText(query.Select(x => x.OceanImportDetails!.Track), ct) : empty;
+        var currentStages = hasImport ? await DistinctText(query.Select(x => x.OceanImportDetails!.CurrentStage), ct) : empty;
+
+        var containerTypes = new List<string>();
+        if (hasImport) containerTypes.AddRange(await DistinctText(query.Select(x => x.OceanImportDetails!.ContainerType), ct));
+        if (hasExport) containerTypes.AddRange(await DistinctText(query.Select(x => x.OceanExportDetails!.ContainerType), ct));
+        if (hasImport || hasExport)
+            containerTypes.AddRange(await DistinctText(query.SelectMany(x => x.Containers).Select(c => (string?)c.ContainerType), ct));
+
+        var clearanceTypes = new List<string>();
+        if (hasImport)
+            clearanceTypes.AddRange((await query
+                    .Where(x => x.OceanImportDetails != null)
+                    .Select(x => x.OceanImportDetails!.ClearanceType)
+                    .Distinct()
+                    .ToListAsync(ct))
+                .Select(x => x.ToString()));
+        if (hasExport)
+            clearanceTypes.AddRange((await query
+                    .Where(x => x.OceanExportDetails != null)
+                    .Select(x => x.OceanExportDetails!.ClearanceType)
+                    .Distinct()
+                    .ToListAsync(ct))
+                .Select(x => x.ToString()));
+
+        return new CustomsFilterOptions(
+            clientIds,
+            Merge(importPods, exportPods),
+            pols,
+            shippingLines,
+            terminals,
+            Merge(containerTypes),
+            Merge(clearanceTypes),
+            tracks,
+            currentStages,
+            customsAreas);
+    }
+
+    private static async Task<IReadOnlyList<string>> DistinctText(IQueryable<string?> values, CancellationToken ct) =>
+        await values
+            .Where(v => v != null && v.Trim() != "")
+            .Select(v => v!.Trim())
+            .Distinct()
+            .OrderBy(v => v)
+            .ToListAsync(ct);
+
+    private static IReadOnlyList<string> Merge(params IEnumerable<string>[] lists) =>
+        lists.SelectMany(x => x)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .OrderBy(x => x, StringComparer.OrdinalIgnoreCase)
+            .ToList();
 
     public async Task<(IReadOnlyList<CustomsShipment> Items, int TotalCount)> GetInactivePagedAsync(
         CustomsInactiveFilter filter,

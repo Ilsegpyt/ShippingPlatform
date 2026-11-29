@@ -31,7 +31,10 @@ public static class GetCustomsShipmentsEndpoint
                 string? inactiveBy = null,
                 CustomsInactiveDateType dateType = CustomsInactiveDateType.Inactive,
                 DateOnly? dateFrom = null,
-                DateOnly? dateTo = null) =>
+                DateOnly? dateTo = null,
+                string? rulesJson = null,
+                string? sortBy = null,
+                string? sortDirection = null) =>
             {
                 var options = jsonOptions.Value.SerializerOptions;
 
@@ -65,7 +68,10 @@ public static class GetCustomsShipmentsEndpoint
                     reportType.Value,
                     status,
                     pagination,
-                    alert);
+                    alert,
+                    rulesJson,
+                    sortBy,
+                    sortDirection);
 
                 var result = await sender.Send(query, ct);
 

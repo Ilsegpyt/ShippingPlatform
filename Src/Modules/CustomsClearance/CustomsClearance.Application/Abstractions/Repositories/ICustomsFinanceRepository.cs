@@ -12,7 +12,7 @@ public interface ICustomsFinanceRepository
     // Active (not inactive), Open, Ocean Import.
     Task<bool> IsOpenOceanImportAsync(Guid shipmentId, CancellationToken ct = default);
 
-    Task<(IReadOnlyList<CustomsFinanceRow> Items, int TotalCount)> GetPagedAsync(
+    Task<(IReadOnlyList<CustomsFinanceRow> Items, int TotalCount, CustomsFinanceTotals Totals)> GetPagedAsync(
         CustomsFinanceTab tab,
         DateOnly today,
         string? search,

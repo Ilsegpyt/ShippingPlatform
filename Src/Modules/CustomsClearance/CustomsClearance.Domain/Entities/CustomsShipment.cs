@@ -28,6 +28,34 @@ public class CustomsShipment
     public string? DeletedByUserId { get; set; }
     public string? DeletedByName { get; set; }
 
+    // Soft lock (one editor at a time), same rules as FCL operations: a lock expires after the timeout
+    // unless the editor renews it (heartbeat), and a save by the holder releases it.
+    public Guid? LockedByUserId { get; private set; }
+    public string? LockedByName { get; private set; }
+    public DateTime? LockedAtUtc { get; private set; }
+
+    public bool IsLockActive(DateTime utcNow, int timeoutMinutes = 10)
+    {
+        if (!LockedByUserId.HasValue || !LockedAtUtc.HasValue)
+            return false;
+
+        return LockedAtUtc.Value.AddMinutes(timeoutMinutes) > utcNow;
+    }
+
+    public void AcquireLock(Guid userId, string? userName, DateTime utcNow)
+    {
+        LockedByUserId = userId;
+        LockedByName = string.IsNullOrWhiteSpace(userName) ? "User" : userName.Trim();
+        LockedAtUtc = utcNow.Kind == DateTimeKind.Utc ? utcNow : DateTime.SpecifyKind(utcNow, DateTimeKind.Utc);
+    }
+
+    public void ReleaseLock()
+    {
+        LockedByUserId = null;
+        LockedByName = null;
+        LockedAtUtc = null;
+    }
+
     public void MarkAsInactive(string? userId, string? userName, DateTime atUtc)
     {
         if (IsDeleted)

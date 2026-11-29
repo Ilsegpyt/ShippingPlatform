@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Operations.Application.Abstractions;
+using Operations.Domain.Common;
 using Operations.Domain.Enums;
 using Operations.Application.Operations.SearchOperations;
 using Operations.Domain.Entities.Fcl;
@@ -22,14 +23,13 @@ public sealed class OperationRepository(
         Guid? excludeOperationId = null,
         CancellationToken cancellationToken = default)
     {
-        if (string.IsNullOrWhiteSpace(shipmentNumber))
+        var normalized = IdentifierNormalizer.Normalize(shipmentNumber);
+        if (string.IsNullOrWhiteSpace(normalized))
             return Task.FromResult(false);
 
-        var clean = shipmentNumber.Trim();
         return dbContext.Operations.AnyAsync(
             x => !x.IsDeleted &&
-                 x.ShipmentNumber != null &&
-                 x.ShipmentNumber.Trim().ToLower() == clean.ToLower() &&
+                 x.ShipmentNumber == normalized &&
                  (!excludeOperationId.HasValue || x.Id != excludeOperationId.Value),
             cancellationToken);
     }
@@ -39,15 +39,15 @@ public sealed class OperationRepository(
         Guid? excludeOperationId = null,
         CancellationToken cancellationToken = default)
     {
-        if (string.IsNullOrWhiteSpace(mblNumber))
+        var normalized = IdentifierNormalizer.Normalize(mblNumber);
+        if (string.IsNullOrWhiteSpace(normalized))
             return Task.FromResult(false);
 
-        var clean = mblNumber.Trim();
         return dbContext.Operations.AnyAsync(
             x => !x.IsDeleted &&
                  x.OperationType == OperationType.Import &&
                  x.ImportDetails != null &&
-                 x.ImportDetails.MBLNumber.Trim().ToLower() == clean.ToLower() &&
+                 x.ImportDetails.MBLNumber == normalized &&
                  (!excludeOperationId.HasValue || x.Id != excludeOperationId.Value),
             cancellationToken);
     }
@@ -57,15 +57,15 @@ public sealed class OperationRepository(
         Guid? excludeOperationId = null,
         CancellationToken cancellationToken = default)
     {
-        if (string.IsNullOrWhiteSpace(bookingNumber))
+        var normalized = IdentifierNormalizer.Normalize(bookingNumber);
+        if (string.IsNullOrWhiteSpace(normalized))
             return Task.FromResult(false);
 
-        var clean = bookingNumber.Trim();
         return dbContext.Operations.AnyAsync(
             x => !x.IsDeleted &&
                  x.OperationType == OperationType.Export &&
                  x.ExportDetails != null &&
-                 x.ExportDetails.BookingNumber.Trim().ToLower() == clean.ToLower() &&
+                 x.ExportDetails.BookingNumber == normalized &&
                  (!excludeOperationId.HasValue || x.Id != excludeOperationId.Value),
             cancellationToken);
     }
@@ -585,18 +585,20 @@ public sealed class OperationRepository(
         if (!string.IsNullOrWhiteSpace(queryParams.Search))
         {
             var term = queryParams.Search.Trim();
+            var idTerm = IdentifierNormalizer.Normalize(term) ?? term;
+            var hasRawTerm = !string.Equals(idTerm, term, StringComparison.Ordinal);
             var clientIds = queryParams.MatchingClientIds ?? [];
 
             query = query.Where(x =>
                 (clientIds.Count > 0 && clientIds.Contains(x.ClientId)) ||
-                (x.ShipmentNumber != null && EF.Functions.Like(x.ShipmentNumber, $"%{term}%")) ||
-                (x.CertificateNumber != null && EF.Functions.Like(x.CertificateNumber, $"%{term}%")) ||
+                (x.ShipmentNumber != null && (EF.Functions.Like(x.ShipmentNumber, $"%{idTerm}%") || (hasRawTerm && EF.Functions.Like(x.ShipmentNumber, $"%{term}%")))) ||
+                (x.CertificateNumber != null && (EF.Functions.Like(x.CertificateNumber, $"%{idTerm}%") || (hasRawTerm && EF.Functions.Like(x.CertificateNumber, $"%{term}%")))) ||
                 (x.CreatedByName != null && EF.Functions.Like(x.CreatedByName, $"%{term}%")) ||
                 (x.ShippingLine != null && EF.Functions.Like(x.ShippingLine.Name, $"%{term}%")) ||
                 (x.ShippingLine != null && x.ShippingLine.Abbreviation != null && EF.Functions.Like(x.ShippingLine.Abbreviation, $"%{term}%")) ||
-                (x.ImportDetails != null && EF.Functions.Like(x.ImportDetails.MBLNumber, $"%{term}%")) ||
+                (x.ImportDetails != null && (EF.Functions.Like(x.ImportDetails.MBLNumber, $"%{idTerm}%") || (hasRawTerm && EF.Functions.Like(x.ImportDetails.MBLNumber, $"%{term}%")))) ||
                 (x.ImportDetails != null && x.ImportDetails.Terminal != null && (EF.Functions.Like(x.ImportDetails.Terminal.Name, $"%{term}%") || (x.ImportDetails.Terminal.Code != null && EF.Functions.Like(x.ImportDetails.Terminal.Code, $"%{term}%")))) ||
-                (x.ExportDetails != null && EF.Functions.Like(x.ExportDetails.BookingNumber, $"%{term}%")) ||
+                (x.ExportDetails != null && (EF.Functions.Like(x.ExportDetails.BookingNumber, $"%{idTerm}%") || (hasRawTerm && EF.Functions.Like(x.ExportDetails.BookingNumber, $"%{term}%")))) ||
                 (x.ExportDetails != null && x.ExportDetails.Terminal != null && (EF.Functions.Like(x.ExportDetails.Terminal.Name, $"%{term}%") || (x.ExportDetails.Terminal.Code != null && EF.Functions.Like(x.ExportDetails.Terminal.Code, $"%{term}%")))) ||
                 (x.ExportDetails != null && x.ExportDetails.Customs != null && EF.Functions.Like(x.ExportDetails.Customs, $"%{term}%")) ||
                 x.Containers.Any(c =>
@@ -610,6 +612,13 @@ public sealed class OperationRepository(
             );
         }
 
+        // 12. Multi-rule filter (AND / OR / NOT), on top of the filters above (all combine with AND).
+        var rulesPredicate = FclOperationQueryRules.BuildRulesPredicate(queryParams.RulesJson);
+        if (rulesPredicate is not null)
+        {
+            query = query.Where(rulesPredicate);
+        }
+
         var totalCount = await query.CountAsync(cancellationToken);
         var totalContainers = await query.SelectMany(x => x.Containers).CountAsync(cancellationToken);
 
@@ -617,9 +626,8 @@ public sealed class OperationRepository(
         var pageSize = Math.Clamp(queryParams.PageSize, 1, 500);
         var totalPages = (int)Math.Ceiling(totalCount / (double)pageSize);
 
-        var orderedQuery = queryParams.IsDeleted
-            ? query.OrderByDescending(x => x.DeletedAtUtc ?? x.CreatedAtUtc)
-            : query.OrderByDescending(x => x.CreatedAtUtc);
+        // Sorted in SQL over all pages before Skip / Take (default: newest first / newest deactivated first).
+        var orderedQuery = FclOperationQueryRules.ApplySort(query, queryParams.SortBy, queryParams.SortDirection, queryParams.IsDeleted);
 
         var items = await orderedQuery
             .Skip((page - 1) * pageSize)
@@ -723,4 +731,121 @@ public sealed class OperationRepository(
     {
         await dbContext.ContainerUpdates.AddAsync(update, cancellationToken);
     }
+
+    public async Task<FclFilterOptionsResult> GetFclFilterOptionsAsync(
+        string? operationType,
+        string? status,
+        bool onlyActive,
+        bool isDeleted,
+        CancellationToken cancellationToken = default)
+    {
+        // Same scope as GetPagedOperationsAsync, so every value shown exists in the tab.
+        var query = isDeleted
+            ? dbContext.Operations.IgnoreQueryFilters().AsNoTracking().Where(x => x.IsDeleted)
+            : dbContext.Operations.AsNoTracking().Where(x => !x.IsDeleted);
+
+        if (onlyActive)
+            query = query.Where(x => x.Status != OperationStatus.Delivered);
+
+        if (!string.IsNullOrWhiteSpace(operationType) &&
+            Enum.TryParse<OperationType>(operationType, true, out var opType))
+            query = query.Where(x => x.OperationType == opType);
+
+        if (!string.IsNullOrWhiteSpace(status) &&
+            Enum.TryParse<OperationStatus>(status, true, out var st))
+            query = query.Where(x => x.Status == st);
+
+        var ct = cancellationToken;
+
+        // Sequential: one DbContext cannot run queries in parallel.
+        var clientIds = await query.Select(x => x.ClientId).Distinct().ToListAsync(ct);
+
+        var lines = await query
+            .Select(x => new { Id = x.ShippingLineId, x.ShippingLine.Name })
+            .Distinct()
+            .ToListAsync(ct);
+
+        var ports = new List<FclFilterOption>();
+        ports.AddRange((await query.Where(x => x.ImportDetails != null)
+            .Select(x => new { Id = x.ImportDetails!.PODId, x.ImportDetails.POD.Name }).Distinct().ToListAsync(ct))
+            .Select(p => new FclFilterOption(p.Id, p.Name)));
+        ports.AddRange((await query.Where(x => x.ExportDetails != null)
+            .Select(x => new { Id = x.ExportDetails!.POLId, x.ExportDetails.POL.Name }).Distinct().ToListAsync(ct))
+            .Select(p => new FclFilterOption(p.Id, p.Name)));
+        ports.AddRange((await query.Where(x => x.ExportDetails != null && x.ExportDetails.PODId != null)
+            .Select(x => new { Id = x.ExportDetails!.PODId!.Value, x.ExportDetails.POD!.Name }).Distinct().ToListAsync(ct))
+            .Select(p => new FclFilterOption(p.Id, p.Name)));
+        ports.AddRange((await query.Where(x => x.ExportDetails != null && x.ExportDetails.POWId != null)
+            .Select(x => new { Id = x.ExportDetails!.POWId!.Value, x.ExportDetails.POW!.Name }).Distinct().ToListAsync(ct))
+            .Select(p => new FclFilterOption(p.Id, p.Name)));
+
+        var terminals = new List<FclFilterOption>();
+        terminals.AddRange((await query.Where(x => x.ImportDetails != null && x.ImportDetails.TerminalId != null)
+            .Select(x => new { Id = x.ImportDetails!.TerminalId!.Value, x.ImportDetails.Terminal!.Name }).Distinct().ToListAsync(ct))
+            .Select(p => new FclFilterOption(p.Id, p.Name)));
+        terminals.AddRange((await query.Where(x => x.ExportDetails != null && x.ExportDetails.TerminalId != null)
+            .Select(x => new { Id = x.ExportDetails!.TerminalId!.Value, x.ExportDetails.Terminal!.Name }).Distinct().ToListAsync(ct))
+            .Select(p => new FclFilterOption(p.Id, p.Name)));
+
+        var transporters = await query
+            .SelectMany(x => x.Containers)
+            .Where(c => c.TransporterId != null)
+            .Select(c => new { Id = c.TransporterId!.Value, c.Transporter!.Name })
+            .Distinct()
+            .ToListAsync(ct);
+
+        var destinations = await DistinctText(query.SelectMany(x => x.Containers).Select(c => c.Destination), ct);
+
+        var containerTypes = (await query
+                .SelectMany(x => x.Containers)
+                .Where(c => c.ContainerType != null)
+                .Select(c => c.ContainerType!.Value)
+                .Distinct()
+                .ToListAsync(ct))
+            .Select(v => v.ToString())
+            .OrderBy(v => v)
+            .ToList();
+
+        var clearanceTypes = (await query
+                .Where(x => x.ExportDetails != null)
+                .Select(x => x.ExportDetails!.ClearanceType)
+                .Distinct()
+                .ToListAsync(ct))
+            .Select(v => v.ToString())
+            .OrderBy(v => v)
+            .ToList();
+
+        var customs = await DistinctText(query.Where(x => x.ExportDetails != null).Select(x => x.ExportDetails!.Customs), ct);
+
+        // Inactive archive: who deactivated it (else who created it); other tabs: who created it.
+        var users = isDeleted
+            ? await DistinctText(query.Select(x => x.DeletedByName != null && x.DeletedByName != "" ? x.DeletedByName : x.CreatedByName), ct)
+            : await DistinctText(query.Select(x => (string?)x.CreatedByName), ct);
+
+        static IReadOnlyList<FclFilterOption> ById(IEnumerable<FclFilterOption> items) =>
+            items.GroupBy(x => x.Id)
+                .Select(g => g.First())
+                .OrderBy(x => x.Name, StringComparer.OrdinalIgnoreCase)
+                .ToList();
+
+        return new FclFilterOptionsResult(
+            clientIds,
+            ById(lines.Select(x => new FclFilterOption(x.Id, x.Name))),
+            ById(ports),
+            ById(terminals),
+            ById(transporters.Select(x => new FclFilterOption(x.Id, x.Name))),
+            destinations,
+            containerTypes,
+            clearanceTypes,
+            customs,
+            users);
+    }
+
+    private static async Task<IReadOnlyList<string>> DistinctText(IQueryable<string?> values, CancellationToken ct) =>
+        await values
+            .Where(v => v != null && v.Trim() != "")
+            .Select(v => v!.Trim())
+            .Distinct()
+            .OrderBy(v => v)
+            .ToListAsync(ct);
 }

@@ -30,7 +30,21 @@ public sealed class CreateFtlOperationCommandHandler(
         var opGuid = Guid.NewGuid();
         var opRef = $"OPS-{opGuid.ToString()[..8].ToUpperInvariant()}";
 
-        var shared = command.Shared ?? new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var shared = command.Shared is not null
+            ? new Dictionary<string, string>(command.Shared, StringComparer.OrdinalIgnoreCase)
+            : new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        FtlNormalizationHelper.NormalizeTripFields(shared);
+
+        if (command.Trips is not null)
+        {
+            foreach (var trip in command.Trips)
+            {
+                if (trip.Fields is not null)
+                {
+                    FtlNormalizationHelper.NormalizeTripFields(trip.Fields);
+                }
+            }
+        }
 
         var client = shared.GetValueOrDefault("client");
         Guid? clientId = null;
@@ -226,6 +240,9 @@ public sealed class CreateFtlOperationCommandHandler(
             var sDest = GetCreateSpanField(spanTrips, "dest", "destination") ?? dest;
             var sFullAddress = GetCreateSpanField(spanTrips, "fullAddress", "address") ?? fullAddress;
             var sPod = GetCreateSpanField(spanTrips, "aod", "pod") ?? pod;
+            var sMissDocRaw = GetCreateSpanField(spanTrips, "missDoc") ?? shared.GetValueOrDefault("missDoc");
+            var sMissDoc = FtlNormalizationHelper.CleanDocValue(sMissDocRaw);
+            var resolvedMissDoc = string.IsNullOrEmpty(sMissDoc) ? null : sMissDoc;
 
             int.TryParse(GetCreateSpanField(spanTrips, "packages"), out var sPkg);
             decimal.TryParse(GetCreateSpanField(spanTrips, "weight"), out var sWeight);
@@ -258,7 +275,8 @@ public sealed class CreateFtlOperationCommandHandler(
                 terminal: sLine,
                 destination: sDest,
                 fullAddress: sFullAddress,
-                aod: sPod);
+                aod: sPod,
+                missingDocs: resolvedMissDoc);
 
             operation.Shipments.Add(shipment);
             createdShipments.Add(shipment);

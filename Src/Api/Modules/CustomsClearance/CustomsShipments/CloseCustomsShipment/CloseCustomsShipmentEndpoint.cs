@@ -1,4 +1,5 @@
 using CustomsClearance.Application.CustomsShipments.CloseCustomsShipment;
+using CustomsClearance.Application.CustomsShipments.SoftLock;
 using Identity.Domain.ValueObjects;
 using Identity.Infrastructure.Authorization;
 using MediatR;
@@ -22,7 +23,9 @@ public static class CloseCustomsShipmentEndpoint
 
                 return result.IsSuccess
                     ? Results.Ok()
-                    : Results.BadRequest(result.Error);
+                    : CustomsShipmentLocks.TryGetLocker(result.Error, out var lockedByName)
+                        ? Results.Conflict(new { error = result.Error, lockedByName })
+                        : Results.BadRequest(result.Error);
             }).RequirePermission(PermissionCatalog.CustomsShipmentsClose);
     }
 }

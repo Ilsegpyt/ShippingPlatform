@@ -24,7 +24,10 @@ public sealed record OperationQueryParams(
     string? DateFrom = null,
     string? DateTo = null,
     IReadOnlyCollection<Guid>? MatchingClientIds = null,
-    IReadOnlyCollection<Guid>? MatchingFilterClientIds = null);
+    IReadOnlyCollection<Guid>? MatchingFilterClientIds = null,
+    string? RulesJson = null,       // [{ k, v, join: AND | OR | NOT }], keys = FCL column keys
+    string? SortBy = null,          // column key; empty = newest first
+    string? SortDirection = null);  // asc | desc
 
 public sealed record PagedOperationsResult(
     IReadOnlyList<Operation> Items,

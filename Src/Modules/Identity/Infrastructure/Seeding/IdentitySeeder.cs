@@ -20,6 +20,8 @@ public sealed class IdentitySeeder
         ("Supervisor Maritime Transportation", "Manage maritime transport operations, dashboards, reopen shipments and reports"),
         ("FTL Operation Executive", "FTL operations data entry and trip processing"),
         ("Supervisor FTL Operation", "Manage FTL transport operations, dashboards, reopen shipments and reports"),
+        ("Customs Clearance Operation Executive", "Customs clearance operations data entry and shipment processing"),
+        ("Supervisor Customs Clearance Operation", "Manage customs clearance operations, dashboards and reports"),
         ("Sales", "Manage leads, quotations, and customer inquiries"),
         ("Viewer", "Read-only access to view data"),
         ("Finance Manager", "Oversees Financial functions")
@@ -100,6 +102,16 @@ public sealed class IdentitySeeder
                 else if (name == "Supervisor Maritime Transportation")
                 {
                     foreach (var permission in PermissionCatalog.SupervisorMaritimeTransportationPermissions)
+                        role.GrantPermission(permission);
+                }
+                else if (name == "Customs Clearance Operation Executive")
+                {
+                    foreach (var permission in PermissionCatalog.CustomsClearanceOperationExecutivePermissions)
+                        role.GrantPermission(permission);
+                }
+                else if (name == "Supervisor Customs Clearance Operation")
+                {
+                    foreach (var permission in PermissionCatalog.SupervisorCustomsClearanceOperationPermissions)
                         role.GrantPermission(permission);
                 }
 
@@ -292,6 +304,18 @@ public sealed class IdentitySeeder
             _roles.Update(supervisorMaritime);
         }
 
+        EnsureRoleWithPermissions(
+            existingRoles,
+            "Customs Clearance Operation Executive",
+            "Customs clearance operations data entry and shipment processing",
+            PermissionCatalog.CustomsClearanceOperationExecutivePermissions);
+
+        EnsureRoleWithPermissions(
+            existingRoles,
+            "Supervisor Customs Clearance Operation",
+            "Manage customs clearance operations, dashboards and reports",
+            PermissionCatalog.SupervisorCustomsClearanceOperationPermissions);
+
         await _unitOfWork.SaveChangesAsync(ct);
 
         // ---------------------------------------------------------
@@ -373,5 +397,34 @@ public sealed class IdentitySeeder
         _logger.LogInformation(
             "Identity seeding completed. Super Admin login: {Email}",
             _seedOptions.SuperAdminEmail);
+    }
+
+    private void EnsureRoleWithPermissions(
+        IReadOnlyCollection<Role> existingRoles,
+        string roleName,
+        string description,
+        IEnumerable<PermissionKey> permissions)
+    {
+        var role = existingRoles.FirstOrDefault(x => x.Name == roleName);
+
+        if (role is null)
+        {
+            _logger.LogInformation("{RoleName} role was not found — creating it.", roleName);
+            role = Role.Create(roleName, description);
+
+            foreach (var permission in permissions)
+                role.GrantPermission(permission);
+
+            _roles.Add(role);
+            return;
+        }
+
+        foreach (var permission in permissions)
+        {
+            if (!role.HasPermission(permission))
+                role.GrantPermission(permission);
+        }
+
+        _roles.Update(role);
     }
 }

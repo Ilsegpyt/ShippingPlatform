@@ -1,6 +1,8 @@
 using BuildingBlocks.Application;
+using BuildingBlocks.Application.Abstractions;
 using CustomsClearance.Application.Abstractions;
 using CustomsClearance.Application.Abstractions.Repositories;
+using CustomsClearance.Application.CustomsShipments.SoftLock;
 using CustomsClearance.Domain.Entities;
 using CustomsClearance.Domain.Enums;
 using MediatR;
@@ -9,7 +11,9 @@ namespace CustomsClearance.Application.CustomsShipments.UpdateCustomsShipment;
 
 public sealed class UpdateCustomsShipmentCommandHandler(
     ICustomsShipmentRepository customsShipmentRepository,
-    ICustomsClearanceUnitOfWork customsClearanceUnitOfWork)
+    ICustomsClearanceUnitOfWork customsClearanceUnitOfWork,
+    ICurrentUser currentUser,
+    TimeProvider clock)
     : IRequestHandler<UpdateCustomsShipmentCommand, Result>
 {
     public async Task<Result> Handle(
@@ -23,6 +27,11 @@ public sealed class UpdateCustomsShipmentCommandHandler(
 
         if (shipment.Status == CustomsShipmentStatus.Closed)
             return Result.Failure("Closed customs shipments are read-only.");
+
+        // Soft lock: another user's active lock blocks the save (the API answers 409 Conflict).
+        var now = clock.GetUtcNow().UtcDateTime;
+        if (CustomsShipmentLocks.IsLockedByOther(shipment, currentUser.UserId, now))
+            return Result.Failure(CustomsShipmentLocks.ConflictError("save", shipment));
 
         // ---------- Header (table-editable) ----------
         var shipmentNumber = Clean(cmd.ShipmentNumber);
@@ -49,6 +58,10 @@ public sealed class UpdateCustomsShipmentCommandHandler(
 
         if (detailsResult.IsFailure)
             return detailsResult;
+
+        // The editor's lock ends with the save.
+        if (shipment.LockedByUserId == currentUser.UserId)
+            shipment.ReleaseLock();
 
         await customsClearanceUnitOfWork.SaveChangesAsync(ct);
 

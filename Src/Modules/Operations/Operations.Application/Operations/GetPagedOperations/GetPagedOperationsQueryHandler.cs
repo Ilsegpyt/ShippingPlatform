@@ -59,7 +59,10 @@ public sealed class GetPagedOperationsQueryHandler(
             DateFrom: query.DateFrom,
             DateTo: query.DateTo,
             MatchingClientIds: matchingClientIds,
-            MatchingFilterClientIds: matchingFilterClientIds);
+            MatchingFilterClientIds: matchingFilterClientIds,
+            RulesJson: query.RulesJson,
+            SortBy: query.SortBy,
+            SortDirection: query.SortDirection);
 
         var pagedResult = await repository.GetPagedOperationsAsync(queryParams, cancellationToken);
 

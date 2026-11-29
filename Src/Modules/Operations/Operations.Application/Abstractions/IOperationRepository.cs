@@ -51,6 +51,14 @@ public interface IOperationRepository
         OperationQueryParams queryParams,
         CancellationToken cancellationToken = default);
 
+    // Distinct values that exist on FCL operations of one tab, for rule and archive dropdowns.
+    Task<FclFilterOptionsResult> GetFclFilterOptionsAsync(
+        string? operationType,
+        string? status,
+        bool onlyActive,
+        bool isDeleted,
+        CancellationToken cancellationToken = default);
+
     Task<IReadOnlyList<Operation>> GetDeliveredWithDetailsAsync(
         OperationType? operationType,
         CancellationToken cancellationToken = default);

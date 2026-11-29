@@ -1,0 +1,41 @@
+using BuildingBlocks.Application;
+using CustomsClearance.Application.Abstractions.Repositories;
+using CustomsClearance.Domain.Enums;
+using MediatR;
+
+namespace CustomsClearance.Application.CustomsShipments.GetCustomsFilterOptions;
+
+// Rule dropdown values that exist on shipments of one tab (no cascading).
+// ReportType / Status null = all; IsDeleted = the Inactive archive.
+public sealed record GetCustomsFilterOptionsQuery(
+    ReportType? ReportType,
+    CustomsShipmentStatus? Status,
+    bool IsDeleted = false)
+    : IRequest<Result<CustomsFilterOptions>>;
+
+// ClientIds are resolved to names by the API (clients live in the Customers module).
+public sealed record CustomsFilterOptions(
+    IReadOnlyList<Guid> ClientIds,
+    IReadOnlyList<string> Pods,
+    IReadOnlyList<string> Pols,
+    IReadOnlyList<string> ShippingLines,
+    IReadOnlyList<string> Terminals,
+    IReadOnlyList<string> ContainerTypes,
+    IReadOnlyList<string> ClearanceTypes,
+    IReadOnlyList<string> Tracks,
+    IReadOnlyList<string> CurrentStages,
+    IReadOnlyList<string> CustomsAreas);
+
+public sealed class GetCustomsFilterOptionsQueryHandler(
+    ICustomsShipmentRepository customsShipmentRepository)
+    : IRequestHandler<GetCustomsFilterOptionsQuery, Result<CustomsFilterOptions>>
+{
+    public async Task<Result<CustomsFilterOptions>> Handle(
+        GetCustomsFilterOptionsQuery query,
+        CancellationToken ct) =>
+        Result.Success(await customsShipmentRepository.GetFilterOptionsAsync(
+            query.ReportType,
+            query.Status,
+            query.IsDeleted,
+            ct));
+}

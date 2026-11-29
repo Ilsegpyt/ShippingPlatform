@@ -13,11 +13,23 @@ public class CustomsFinanceRequestConfiguration
         {
             table.HasCheckConstraint(
                 "CK_CustomsFinanceRequests_Status",
-                "[Status] IN ('Pending', 'Approved', 'Deferred', 'OnHold')");
+                "[Status] IN ('Pending', 'Approved', 'Deferred', 'OnHold', 'Draft')");
 
             table.HasCheckConstraint(
                 "CK_CustomsFinanceRequests_DeferredUntilDate",
                 "[Status] <> 'Deferred' OR [DeferredUntilDate] IS NOT NULL");
+
+            table.HasCheckConstraint(
+                "CK_CustomsFinanceRequests_Egp",
+                "[Egp] IS NULL OR [Egp] >= 0");
+
+            table.HasCheckConstraint(
+                "CK_CustomsFinanceRequests_Eur",
+                "[Eur] IS NULL OR [Eur] >= 0");
+
+            table.HasCheckConstraint(
+                "CK_CustomsFinanceRequests_Usd",
+                "[Usd] IS NULL OR [Usd] >= 0");
         });
 
         builder.HasKey(x => x.ShipmentId);
@@ -37,6 +49,15 @@ public class CustomsFinanceRequestConfiguration
 
         builder.Property(x => x.Note)
             .HasMaxLength(500);
+
+        builder.Property(x => x.Egp)
+            .HasColumnType("decimal(18,2)");
+
+        builder.Property(x => x.Eur)
+            .HasColumnType("decimal(18,2)");
+
+        builder.Property(x => x.Usd)
+            .HasColumnType("decimal(18,2)");
 
         builder.Property(x => x.ApprovedByName)
             .HasMaxLength(200);

@@ -31,6 +31,9 @@ public static class GetAllOperationsEndpoint
             string? dateTo,
             int? page,
             int? pageSize,
+            string? rulesJson,
+            string? sortBy,
+            string? sortDirection,
             ISender sender,
             CancellationToken ct) =>
         {
@@ -56,7 +59,10 @@ public static class GetAllOperationsEndpoint
                     Customs: customs,
                     DateType: dateType,
                     DateFrom: dateFrom,
-                    DateTo: dateTo), ct);
+                    DateTo: dateTo,
+                    RulesJson: rulesJson,
+                    SortBy: sortBy,
+                    SortDirection: sortDirection), ct);
 
                 return pagedResult.IsSuccess
                     ? Results.Ok(pagedResult.Value)

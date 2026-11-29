@@ -1,4 +1,5 @@
 using CustomsClearance.Application.CustomsShipments.Inactive;
+using CustomsClearance.Application.CustomsShipments.SoftLock;
 using CustomsClearance.Domain.Enums;
 using Identity.Domain.ValueObjects;
 using Identity.Infrastructure.Authorization;
@@ -21,7 +22,9 @@ public static class CustomsInactiveEndpoints
 
                 return result.IsSuccess
                     ? Results.Ok(new { success = true })
-                    : Results.BadRequest(result.Error);
+                    : CustomsShipmentLocks.TryGetLocker(result.Error, out var lockedByName)
+                        ? Results.Conflict(new { error = result.Error, lockedByName })
+                        : Results.BadRequest(result.Error);
             }).RequirePermission(PermissionCatalog.CustomsShipmentsDelete);
 
         // { open, closed, inactive } x { oceanImport, oceanExport, domestic, total } from one grouped query.

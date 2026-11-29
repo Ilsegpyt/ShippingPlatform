@@ -1,4 +1,5 @@
 using System.Linq.Expressions;
+using CustomsClearance.Application.CustomsShipments.GetCustomsFilterOptions;
 using CustomsClearance.Application.CustomsShipments.Inactive;
 using CustomsClearance.Domain.Entities;
 using CustomsClearance.Domain.Enums;
@@ -18,6 +19,21 @@ public interface ICustomsShipmentRepository
         int pageSize,
         string? search = null,
         Expression<Func<CustomsShipment, bool>>? filter = null,
+        string? rulesJson = null,
+        string? sortBy = null,
+        string? sortDirection = null,
+        CancellationToken ct = default);
+
+    // Distinct values that exist on shipments of one tab (report, status, active / inactive), for rule dropdowns.
+    Task<CustomsFilterOptions> GetFilterOptionsAsync(
+        ReportType? reportType,
+        CustomsShipmentStatus? status,
+        bool isDeleted,
+        CancellationToken ct = default);
+
+    // Dashboard: all active shipments (Open + Closed), unpaged, with details and containers (no update logs).
+    Task<IReadOnlyList<CustomsShipment>> GetForDashboardAsync(
+        ReportType? reportType,
         CancellationToken ct = default);
 
     Task<int> CountAsync(

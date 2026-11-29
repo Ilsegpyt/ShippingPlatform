@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Linq.Expressions;
 using Microsoft.EntityFrameworkCore;
+using Operations.Domain.Common;
 using Operations.Domain.Entities.Fcl;
 
 namespace Operations.Infrastructure.Persistence;
@@ -177,11 +178,20 @@ internal static class AdvancedOperationQueryBuilder
         }
 
         var memberExpression = BuildMemberPath(parameter, field.Path);
+        var effectiveValue = IsNormalizedIdentifierField(field.Path) && rawValue is not null
+            ? IdentifierNormalizer.Normalize(rawValue) ?? rawValue
+            : rawValue;
 
         return Expression.Lambda<Func<Operation, bool>>(
-            BuildComparison(memberExpression, field.Type, operation, rawValue),
+            BuildComparison(memberExpression, field.Type, operation, effectiveValue),
             parameter);
     }
+
+    private static bool IsNormalizedIdentifierField(string path) =>
+        path is nameof(Operation.ShipmentNumber)
+            or nameof(Operation.CertificateNumber)
+            or "ImportDetails.MBLNumber"
+            or "ExportDetails.BookingNumber";
 
     private static Expression BuildComparison(
         Expression member,

@@ -61,6 +61,14 @@ public class CustomsShipmentConfiguration
         builder.Property(x => x.DeletedByName)
             .HasMaxLength(200);
 
+        // Soft lock (concurrency control), same columns as FCL operations.
+        builder.Property(x => x.LockedByUserId);
+
+        builder.Property(x => x.LockedByName)
+            .HasMaxLength(200);
+
+        builder.Property(x => x.LockedAtUtc);
+
         // Every query sees active shipments only; the Inactive archive and by-id reads opt out with IgnoreQueryFilters().
         builder.HasQueryFilter(x => !x.IsDeleted);
 

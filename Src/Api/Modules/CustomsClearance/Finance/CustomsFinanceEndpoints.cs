@@ -7,7 +7,7 @@ using MediatR;
 namespace Api.Modules.CustomsClearance.Finance;
 
 // Customs Finance screen (Open Ocean Import shipments, Cairo dates).
-// Reads need View; Approve / Exclude / Restore change data, so they need Edit.
+// Temporarily restricted to Super Admin via dedicated finance permissions.
 public static class CustomsFinanceEndpoints
 {
     public static void Map(IEndpointRouteBuilder app)
@@ -26,7 +26,7 @@ public static class CustomsFinanceEndpoints
                 return result.IsSuccess
                     ? Results.Ok(result.Value)
                     : Results.BadRequest(result.Error);
-            }).RequirePermission(PermissionCatalog.CustomsShipmentsView);
+            }).RequirePermission(PermissionCatalog.CustomsFinanceView);
 
         app.MapGet(
             "/api/customs-clearance/finance/counts",
@@ -37,7 +37,7 @@ public static class CustomsFinanceEndpoints
                 return result.IsSuccess
                     ? Results.Ok(result.Value)
                     : Results.BadRequest(result.Error);
-            }).RequirePermission(PermissionCatalog.CustomsShipmentsView);
+            }).RequirePermission(PermissionCatalog.CustomsFinanceView);
 
         app.MapPost(
             "/api/customs-clearance/finance/{id:guid}/approve",
@@ -48,7 +48,7 @@ public static class CustomsFinanceEndpoints
                 return result.IsSuccess
                     ? Results.NoContent()
                     : Results.BadRequest(result.Error);
-            }).RequirePermission(PermissionCatalog.CustomsShipmentsEdit);
+            }).RequirePermission(PermissionCatalog.CustomsFinanceEdit);
 
         app.MapPost(
             "/api/customs-clearance/finance/{id:guid}/exclude",
@@ -61,7 +61,21 @@ public static class CustomsFinanceEndpoints
                 return result.IsSuccess
                     ? Results.NoContent()
                     : Results.BadRequest(result.Error);
-            }).RequirePermission(PermissionCatalog.CustomsShipmentsEdit);
+            }).RequirePermission(PermissionCatalog.CustomsFinanceEdit);
+
+        // { egp, eur, usd }: blank / null clears an amount. Not allowed on approved requests.
+        app.MapPut(
+            "/api/customs-clearance/finance/{id:guid}/amounts",
+            async (Guid id, UpdateCustomsFinanceAmountsRequest request, ISender sender, CancellationToken ct) =>
+            {
+                var result = await sender.Send(
+                    new UpdateCustomsFinanceAmountsCommand(id, request.Egp, request.Eur, request.Usd),
+                    ct);
+
+                return result.IsSuccess
+                    ? Results.NoContent()
+                    : Results.BadRequest(result.Error);
+            }).RequirePermission(PermissionCatalog.CustomsFinanceEdit);
 
         app.MapPost(
             "/api/customs-clearance/finance/{id:guid}/restore",
@@ -72,11 +86,13 @@ public static class CustomsFinanceEndpoints
                 return result.IsSuccess
                     ? Results.NoContent()
                     : Results.BadRequest(result.Error);
-            }).RequirePermission(PermissionCatalog.CustomsShipmentsEdit);
+            }).RequirePermission(PermissionCatalog.CustomsFinanceEdit);
     }
 }
 
 public sealed record ApproveCustomsFinanceRequest(string? Note);
+
+public sealed record UpdateCustomsFinanceAmountsRequest(decimal? Egp, decimal? Eur, decimal? Usd);
 
 public sealed record ExcludeCustomsFinanceRequest(
     CustomsFinanceExcludeMode Mode,

@@ -3,10 +3,13 @@ using Api.Modules.CustomsClearance.CustomsShipments.CloseCustomsShipment;
 using Api.Modules.CustomsClearance.CustomsShipments.CreateCustomsShipment;
 using Api.Modules.CustomsClearance.CustomsShipments.GetCustomsAlertsSummary;
 using Api.Modules.CustomsClearance.CustomsShipments.GetCustomsShipmentById;
+using Api.Modules.CustomsClearance.CustomsShipments.GetCustomsDashboardShipments;
+using Api.Modules.CustomsClearance.CustomsShipments.GetCustomsFilterOptions;
 using Api.Modules.CustomsClearance.CustomsShipments.GetCustomsLookups;
 using Api.Modules.CustomsClearance.CustomsShipments.GetCustomsShipments;
 using Api.Modules.CustomsClearance.CustomsShipments.GetCustomsUpdateLogs;
 using Api.Modules.CustomsClearance.CustomsShipments.Inactive;
+using Api.Modules.CustomsClearance.CustomsShipments.SoftLock;
 using Api.Modules.CustomsClearance.CustomsShipments.UpdateCustomsShipment;
 using Api.Modules.CustomsClearance.Finance;
 
@@ -27,10 +30,15 @@ public static class CustomsClearanceEndpoints
         AddCustomsUpdateEndpoint.Map(app);
 
         GetCustomsLookupsEndpoint.Map(app);
+        GetCustomsFilterOptionsEndpoint.Map(app);
 
         GetCustomsAlertsSummaryEndpoint.Map(app);
 
+        GetCustomsDashboardShipmentsEndpoint.Map(app);
+
         CustomsInactiveEndpoints.Map(app);
+
+        CustomsSoftLockEndpoints.Map(app);
 
         CustomsFinanceEndpoints.Map(app);
     }

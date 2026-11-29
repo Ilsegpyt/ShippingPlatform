@@ -32,7 +32,7 @@ public sealed class CustomsFinanceRepository(CustomsClearanceDbContext dbContext
                  && x.Status == CustomsShipmentStatus.Open,
             ct);
 
-    public async Task<(IReadOnlyList<CustomsFinanceRow> Items, int TotalCount)> GetPagedAsync(
+    public async Task<(IReadOnlyList<CustomsFinanceRow> Items, int TotalCount, CustomsFinanceTotals Totals)> GetPagedAsync(
         CustomsFinanceTab tab,
         DateOnly today,
         string? search,
@@ -40,18 +40,19 @@ public sealed class CustomsFinanceRepository(CustomsClearanceDbContext dbContext
         int pageSize,
         CancellationToken ct = default)
     {
-        var query = ForTab(tab, today);
-
-        if (!string.IsNullOrWhiteSpace(search))
-        {
-            var term = search.Trim();
-            query = query.Where(x =>
-                (x.Shipment.ShipmentNumber != null && x.Shipment.ShipmentNumber.Contains(term)) ||
-                (x.Shipment.CertificateNumber != null && x.Shipment.CertificateNumber.Contains(term)) ||
-                x.Mbl.Contains(term));
-        }
+        var query = ApplySearch(ForTab(tab, today), search);
 
         var totalCount = await query.CountAsync(ct);
+
+        var totals = tab == CustomsFinanceTab.Approved && totalCount > 0
+            ? await query
+                .GroupBy(_ => 1)
+                .Select(g => new CustomsFinanceTotals(
+                    g.Sum(x => x.Finance == null ? null : x.Finance.Egp),
+                    g.Sum(x => x.Finance == null ? null : x.Finance.Eur),
+                    g.Sum(x => x.Finance == null ? null : x.Finance.Usd)))
+                .FirstOrDefaultAsync(ct) ?? new CustomsFinanceTotals(null, null, null)
+            : new CustomsFinanceTotals(null, null, null);
 
         var ordered = tab switch
         {
@@ -84,12 +85,24 @@ public sealed class CustomsFinanceRepository(CustomsClearanceDbContext dbContext
                 x.Finance == null ? null : x.Finance.ApprovedByName,
                 x.Finance == null ? null : x.Finance.UpdatedAtUtc,
                 x.Finance == null ? null : x.Finance.UpdatedByName,
-                null,
-                null,
-                null))
+                x.Finance == null ? null : x.Finance.Egp,
+                x.Finance == null ? null : x.Finance.Eur,
+                x.Finance == null ? null : x.Finance.Usd))
             .ToListAsync(ct);
 
-        return (items, totalCount);
+        return (items, totalCount, totals);
+    }
+
+    private static IQueryable<Source> ApplySearch(IQueryable<Source> query, string? search)
+    {
+        if (string.IsNullOrWhiteSpace(search))
+            return query;
+
+        var term = search.Trim();
+        return query.Where(x =>
+            (x.Shipment.ShipmentNumber != null && x.Shipment.ShipmentNumber.Contains(term)) ||
+            (x.Shipment.CertificateNumber != null && x.Shipment.CertificateNumber.Contains(term)) ||
+            x.Mbl.Contains(term));
     }
 
     public Task<int> CountAsync(CustomsFinanceTab tab, DateOnly today, CancellationToken ct = default) =>
@@ -118,7 +131,8 @@ public sealed class CustomsFinanceRepository(CustomsClearanceDbContext dbContext
         {
             CustomsFinanceTab.Forecast => query.Where(x => x.EtaDate >= today && x.EtaDate <= forecastEnd),
             CustomsFinanceTab.Request => query.Where(x =>
-                (x.Finance == null && x.EtaDate == tomorrow) ||
+                // Draft (amounts saved from Forecast) counts as "no decision yet": it joins the list only when ETA is tomorrow.
+                ((x.Finance == null || x.Finance.Status == CustomsFinanceStatus.Draft) && x.EtaDate == tomorrow) ||
                 (x.Finance != null && x.Finance.Status == CustomsFinanceStatus.Pending) ||
                 (x.Finance != null && x.Finance.Status == CustomsFinanceStatus.Deferred && x.Finance.DeferredUntilDate <= today)),
             CustomsFinanceTab.Approved => query.Where(x =>

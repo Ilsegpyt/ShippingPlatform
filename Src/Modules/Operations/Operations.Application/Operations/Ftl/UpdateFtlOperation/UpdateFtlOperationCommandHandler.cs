@@ -105,6 +105,14 @@ public sealed class UpdateFtlOperationCommandHandler(
 
                 existingOp.SetLayoutJson(layoutJson);
 
+                foreach (var incomingTrip in s.Trips)
+                {
+                    if (incomingTrip.Fields is not null)
+                    {
+                        FtlNormalizationHelper.NormalizeTripFields(incomingTrip.Fields);
+                    }
+                }
+
                 // --- 1. Process Shipments (Relationally from ShpSpans) ---
                 var shpSpans = s.ShpSpans ?? new List<List<int>> { new List<int> { 0, s.Trips.Count } };
                 if (shpSpans.Count == 0) shpSpans = new List<List<int>> { new List<int> { 0, s.Trips.Count } };

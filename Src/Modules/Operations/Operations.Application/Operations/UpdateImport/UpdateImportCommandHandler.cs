@@ -95,34 +95,6 @@ public sealed class UpdateImportCommandHandler(
             }
         }
 
-        operation.UpdateImportData(
-            command.ShipmentNumber,
-            command.CertificateNumber,
-            command.InvoicesReceivedDate,
-            command.RequiredOffloadingDate,
-            command.RequiredOffloadingTime);
-
-        if (operation.ImportDetails is not null)
-        {
-            if (command.TerminalId.HasValue)
-            {
-                if (!await operationRepository.ActivePortTerminalExistsAsync(
-                        command.TerminalId.Value,
-                        operation.ImportDetails.PODId,
-                        ct))
-                {
-                    return Result.Failure<bool>(
-                        "Selected terminal does not exist, is inactive, or does not belong to this operation's POD port.");
-                }
-
-                operation.ImportDetails.UpdateTerminal(command.TerminalId.Value);
-            }
-            else if (command.ClearTerminal)
-            {
-                operation.ImportDetails.UpdateTerminal(null);
-            }
-        }
-
         if (!string.IsNullOrWhiteSpace(command.ShipmentNumber) &&
             await operationRepository.ShipmentNumberExistsAsync(command.ShipmentNumber, operation.Id, ct))
         {
@@ -136,6 +108,37 @@ public sealed class UpdateImportCommandHandler(
         {
             return Result.Failure<bool>(
                 $"رقم بوليصة الشحن (M/BL) '{operation.ImportDetails.MBLNumber.Trim()}' مسجل بالفعل لشحنة وارد أخرى.");
+        }
+
+        if (operation.ImportDetails is not null && command.TerminalId.HasValue)
+        {
+            if (!await operationRepository.ActivePortTerminalExistsAsync(
+                    command.TerminalId.Value,
+                    operation.ImportDetails.PODId,
+                    ct))
+            {
+                return Result.Failure<bool>(
+                    "Selected terminal does not exist, is inactive, or does not belong to this operation's POD port.");
+            }
+        }
+
+        operation.UpdateImportData(
+            command.ShipmentNumber,
+            command.CertificateNumber,
+            command.InvoicesReceivedDate,
+            command.RequiredOffloadingDate,
+            command.RequiredOffloadingTime);
+
+        if (operation.ImportDetails is not null)
+        {
+            if (command.TerminalId.HasValue)
+            {
+                operation.ImportDetails.UpdateTerminal(command.TerminalId.Value);
+            }
+            else if (command.ClearTerminal)
+            {
+                operation.ImportDetails.UpdateTerminal(null);
+            }
         }
 
         operation.UpdateDuplicateCheckKey(null);

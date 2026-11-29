@@ -1,3 +1,4 @@
+using CustomsClearance.Application.CustomsShipments.SoftLock;
 using CustomsClearance.Application.CustomsShipments.UpdateCustomsShipment;
 using Identity.Domain.ValueObjects;
 using Identity.Infrastructure.Authorization;
@@ -27,8 +28,12 @@ public static class UpdateCustomsShipmentEndpoint
 
                 var result = await sender.Send(command, ct);
 
-                return result.IsSuccess
-                    ? Results.Ok()
+                if (result.IsSuccess)
+                    return Results.Ok();
+
+                // Another user holds the soft lock: 409 so the UI keeps the edits as a local draft.
+                return CustomsShipmentLocks.TryGetLocker(result.Error, out var lockedByName)
+                    ? Results.Conflict(new { error = result.Error, lockedByName })
                     : Results.BadRequest(result.Error);
             }).RequirePermission(PermissionCatalog.CustomsShipmentsEdit);
     }
