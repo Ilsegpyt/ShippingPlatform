@@ -2,6 +2,7 @@ using System.Linq.Expressions;
 using CustomsClearance.Application.Abstractions.Repositories;
 using CustomsClearance.Application.CustomsShipments.GetCustomsFilterOptions;
 using CustomsClearance.Application.CustomsShipments.Inactive;
+using CustomsClearance.Application.CustomsShipments.ReportAccess;
 using CustomsClearance.Domain.Entities;
 using CustomsClearance.Domain.Enums;
 using Microsoft.EntityFrameworkCore;
@@ -11,6 +12,23 @@ namespace CustomsClearance.Infrastructure.Persistence.Repositories;
 public sealed class CustomsShipmentRepository(CustomsClearanceDbContext dbContext)
     : ICustomsShipmentRepository
 {
+    public IQueryable<Guid> ArrivalBatchShipmentIds(DateTime approvedAtOrBeforeUtc) =>
+        from i in dbContext.CustomsFinanceApprovalBatchItems
+        join b in dbContext.CustomsFinanceApprovalBatches on i.BatchId equals b.Id
+        where b.Kind == CustomsFinanceKind.Arrival && b.ApprovedAtUtc <= approvedAtOrBeforeUtc
+        select i.ShipmentId;
+
+    public async Task<IReadOnlyList<Guid>> GetArrivalBatchShipmentIdsAsync(
+        IReadOnlyCollection<Guid> shipmentIds,
+        DateTime approvedAtOrBeforeUtc,
+        CancellationToken ct = default) =>
+        shipmentIds.Count == 0
+            ? []
+            : await ArrivalBatchShipmentIds(approvedAtOrBeforeUtc)
+                .Where(id => shipmentIds.Contains(id))
+                .Distinct()
+                .ToListAsync(ct);
+
     public void Add(CustomsShipment shipment)
     {
         dbContext.CustomsShipments.Add(shipment);
@@ -31,11 +49,15 @@ public sealed class CustomsShipmentRepository(CustomsClearanceDbContext dbContex
         string? rulesJson = null,
         string? sortBy = null,
         string? sortDirection = null,
+        string? createdByUserId = null,
         CancellationToken ct = default)
     {
         var query = dbContext.CustomsShipments
             .AsNoTracking()
             .Where(x => x.ReportType == reportType && x.Status == status);
+
+        if (createdByUserId is not null)
+            query = query.Where(x => x.CreatedByUserId == createdByUserId);
 
         // Alert chip, quick search and rules all narrow the same query (AND).
         if (filter is not null)
@@ -111,6 +133,8 @@ public sealed class CustomsShipmentRepository(CustomsClearanceDbContext dbContex
         ReportType? reportType,
         CustomsShipmentStatus? status,
         bool isDeleted,
+        IReadOnlyCollection<ReportType>? reportTypes,
+        string? createdByUserId = null,
         CancellationToken ct = default)
     {
         // Values that exist on shipments of this tab only (not the master lookups).
@@ -120,11 +144,17 @@ public sealed class CustomsShipmentRepository(CustomsClearanceDbContext dbContex
 
         if (reportType is { } rt)
             query = query.Where(x => x.ReportType == rt);
+        if (reportTypes is not null)
+            query = query.Where(x => reportTypes.Contains(x.ReportType));
         if (status is { } st)
             query = query.Where(x => x.Status == st);
+        if (createdByUserId is not null)
+            query = query.Where(x => x.CreatedByUserId == createdByUserId);
 
-        var hasImport = reportType is null or ReportType.OceanImport;
-        var hasExport = reportType is null or ReportType.OceanExport;
+        var hasImport = reportType is null or ReportType.OceanImport &&
+                        (reportTypes is null || reportTypes.Contains(ReportType.OceanImport));
+        var hasExport = reportType is null or ReportType.OceanExport &&
+                        (reportTypes is null || reportTypes.Contains(ReportType.OceanExport));
         var empty = (IReadOnlyList<string>)Array.Empty<string>();
 
         // Sequential: one DbContext cannot run queries in parallel.
@@ -161,6 +191,15 @@ public sealed class CustomsShipmentRepository(CustomsClearanceDbContext dbContex
                     .ToListAsync(ct))
                 .Select(x => x.ToString()));
 
+        var certificationTypes = new List<string>();
+        if (hasExport)
+            certificationTypes.AddRange((await query
+                    .Where(x => x.OceanExportDetails != null)
+                    .Select(x => x.OceanExportDetails!.CertificationType)
+                    .Distinct()
+                    .ToListAsync(ct))
+                .Select(x => x.ToString()));
+
         return new CustomsFilterOptions(
             clientIds,
             Merge(importPods, exportPods),
@@ -171,7 +210,8 @@ public sealed class CustomsShipmentRepository(CustomsClearanceDbContext dbContex
             Merge(clearanceTypes),
             tracks,
             currentStages,
-            customsAreas);
+            customsAreas,
+            Merge(certificationTypes));
     }
 
     private static async Task<IReadOnlyList<string>> DistinctText(IQueryable<string?> values, CancellationToken ct) =>
@@ -201,6 +241,9 @@ public sealed class CustomsShipmentRepository(CustomsClearanceDbContext dbContex
 
         if (filter.ReportType is { } reportType)
             query = query.Where(x => x.ReportType == reportType);
+
+        if (filter.ReportTypes is { } reportTypes)
+            query = query.Where(x => reportTypes.Contains(x.ReportType));
 
         if (!string.IsNullOrWhiteSpace(filter.InactiveBy))
         {
@@ -244,6 +287,7 @@ public sealed class CustomsShipmentRepository(CustomsClearanceDbContext dbContex
 
     public async Task<IReadOnlyList<string>> GetInactiveByNamesAsync(
         ReportType? reportType,
+        IReadOnlyCollection<ReportType>? reportTypes,
         CancellationToken ct = default)
     {
         var query = dbContext.CustomsShipments
@@ -253,6 +297,8 @@ public sealed class CustomsShipmentRepository(CustomsClearanceDbContext dbContex
 
         if (reportType is { } rt)
             query = query.Where(x => x.ReportType == rt);
+        if (reportTypes is not null)
+            query = query.Where(x => reportTypes.Contains(x.ReportType));
 
         return await query
             .Select(x => x.DeletedByName!)
@@ -263,11 +309,21 @@ public sealed class CustomsShipmentRepository(CustomsClearanceDbContext dbContex
     }
 
     public async Task<IReadOnlyList<CustomsShipmentCountRow>> GetCountsAsync(
+        string? closedCreatedByUserId = null,
         CancellationToken ct = default)
     {
-        return await dbContext.CustomsShipments
+        var query = dbContext.CustomsShipments
             .IgnoreQueryFilters()
-            .AsNoTracking()
+            .AsNoTracking();
+
+        // Open and Inactive stay department-wide; active Closed only the caller's own.
+        if (closedCreatedByUserId is not null)
+            query = query.Where(x =>
+                x.IsDeleted ||
+                x.Status != CustomsShipmentStatus.Closed ||
+                x.CreatedByUserId == closedCreatedByUserId);
+
+        return await query
             .GroupBy(x => new { x.ReportType, x.Status, x.IsDeleted })
             .Select(g => new CustomsShipmentCountRow(g.Key.ReportType, g.Key.Status, g.Key.IsDeleted, g.Count()))
             .ToListAsync(ct);
@@ -280,6 +336,30 @@ public sealed class CustomsShipmentRepository(CustomsClearanceDbContext dbContex
         return await dbContext.CustomsShipments
             .IgnoreQueryFilters()
             .AnyAsync(x => x.Id == id, ct);
+    }
+
+    public async Task<ReportType?> GetReportTypeAsync(
+        Guid id,
+        CancellationToken ct = default)
+    {
+        return await dbContext.CustomsShipments
+            .IgnoreQueryFilters()
+            .AsNoTracking()
+            .Where(x => x.Id == id)
+            .Select(x => (ReportType?)x.ReportType)
+            .FirstOrDefaultAsync(ct);
+    }
+
+    public async Task<CustomsShipmentAccessInfo?> GetAccessInfoAsync(
+        Guid id,
+        CancellationToken ct = default)
+    {
+        return await dbContext.CustomsShipments
+            .IgnoreQueryFilters()
+            .AsNoTracking()
+            .Where(x => x.Id == id)
+            .Select(x => new CustomsShipmentAccessInfo(x.Status, x.IsDeleted, x.CreatedByUserId))
+            .FirstOrDefaultAsync(ct);
     }
 
     public async Task<CustomsShipment?> GetByIdAsync(
@@ -309,6 +389,30 @@ public sealed class CustomsShipmentRepository(CustomsClearanceDbContext dbContex
             .AsSplitQuery()
             .FirstOrDefaultAsync(x => x.Id == id, ct);
     }
+
+    // The global query filter already hides inactive (soft-deleted) shipments.
+    private IQueryable<CustomsShipment> PendingFclSuggestions() =>
+        dbContext.CustomsShipments
+            .AsNoTracking()
+            .Where(x => x.ReportType == ReportType.OceanImport &&
+                        !x.IsDeleted &&
+                        x.OceanImportDetails != null &&
+                        x.OceanImportDetails.FclSuggestionStatus == FclSuggestionStatus.Pending);
+
+    public async Task<IReadOnlyList<CustomsShipment>> GetPendingFclSuggestionsAsync(
+        CancellationToken ct = default)
+    {
+        return await PendingFclSuggestions()
+            .OrderBy(x => x.OceanImportDetails!.FclSuggestedAtUtc)
+            .Include(x => x.OceanImportDetails)
+            .Include(x => x.Containers.OrderBy(c => c.Ordinal))
+            .AsSplitQuery()
+            .ToListAsync(ct);
+    }
+
+    public Task<int> CountPendingFclSuggestionsAsync(
+        CancellationToken ct = default) =>
+        PendingFclSuggestions().CountAsync(ct);
 
     public async Task<bool> ExistsAsync(
         Guid id,

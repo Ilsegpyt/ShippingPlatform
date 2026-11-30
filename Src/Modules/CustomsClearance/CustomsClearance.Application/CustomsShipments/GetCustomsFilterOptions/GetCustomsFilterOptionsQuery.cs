@@ -10,7 +10,9 @@ namespace CustomsClearance.Application.CustomsShipments.GetCustomsFilterOptions;
 public sealed record GetCustomsFilterOptionsQuery(
     ReportType? ReportType,
     CustomsShipmentStatus? Status,
-    bool IsDeleted = false)
+    bool IsDeleted = false,
+    IReadOnlyCollection<ReportType>? ReportTypes = null,
+    string? CreatedByUserId = null) // non-null: only shipments created by this user (executive Closed scope)
     : IRequest<Result<CustomsFilterOptions>>;
 
 // ClientIds are resolved to names by the API (clients live in the Customers module).
@@ -24,7 +26,8 @@ public sealed record CustomsFilterOptions(
     IReadOnlyList<string> ClearanceTypes,
     IReadOnlyList<string> Tracks,
     IReadOnlyList<string> CurrentStages,
-    IReadOnlyList<string> CustomsAreas);
+    IReadOnlyList<string> CustomsAreas,
+    IReadOnlyList<string> CertificationTypes);
 
 public sealed class GetCustomsFilterOptionsQueryHandler(
     ICustomsShipmentRepository customsShipmentRepository)
@@ -37,5 +40,7 @@ public sealed class GetCustomsFilterOptionsQueryHandler(
             query.ReportType,
             query.Status,
             query.IsDeleted,
+            query.ReportTypes,
+            query.CreatedByUserId,
             ct));
 }

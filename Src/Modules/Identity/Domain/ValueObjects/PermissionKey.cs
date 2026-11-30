@@ -114,6 +114,28 @@ public static class PermissionCatalog
     public static readonly PermissionKey CustomsShipmentsTakeOver =
         PermissionKey.Of("customsclearance.shipments.takeover");
 
+    // Closed Ocean Import COST STATUS: Sent first, then Received by a different user (Super Admin exempt).
+    public static readonly PermissionKey CustomsCostStatusSent =
+        PermissionKey.Of("customsclearance.coststatus.sent");
+
+    public static readonly PermissionKey CustomsCostStatusReceived =
+        PermissionKey.Of("customsclearance.coststatus.received");
+
+    // Report-type scopes: which Customs reports (Data Entry, Closed and Inactive archives) a role may access.
+    // Every customs shipment endpoint also checks the scope of the shipment's ReportType (Super Admin bypasses).
+    public static readonly PermissionKey CustomsOceanImportView =
+        PermissionKey.Of("customsclearance.oceanimport.view");
+
+    public static readonly PermissionKey CustomsOceanExportView =
+        PermissionKey.Of("customsclearance.oceanexport.view");
+
+    public static readonly PermissionKey CustomsDomesticView =
+        PermissionKey.Of("customsclearance.domestic.view");
+
+    // Customs Dashboard (/customs-clearance/dashboard). Super Admin only for now.
+    public static readonly PermissionKey CustomsDashboardView =
+        PermissionKey.Of("customsclearance.dashboard.view");
+
 
     // Website - Contact Inquiries
     public static readonly PermissionKey ContactInquiriesCreate =
@@ -228,6 +250,10 @@ public static class PermissionCatalog
     public static readonly PermissionKey OperationsReopen =
         PermissionKey.Of("operations.reopen");
 
+    // Scoped access to the Destinations lookup only (view, add, edit; no deactivate).
+    public static readonly PermissionKey OperationsDestinationsManage =
+        PermissionKey.Of("operations.destinations.manage");
+
     // FTL Operations
     public static readonly PermissionKey FtlOperationsView =
         PermissionKey.Of("operations.ftl.view");
@@ -321,13 +347,14 @@ public static class PermissionCatalog
         FtlOperationsDelete,
         FtlOperationsDeliver,
         FtlOperationsReopen,
+        OperationsDestinationsManage,
         ReportsView,
         ReportsUpload,
         ReportsDownload
     ];
 
-    // Permissions available to Customs Clearance Operation Executive
-    public static readonly IReadOnlyCollection<PermissionKey> CustomsClearanceOperationExecutivePermissions =
+    // Base customs shipment actions shared by the three scoped executive roles.
+    private static readonly PermissionKey[] CustomsExecutiveBasePermissions =
     [
         CustomsShipmentsView,
         CustomsShipmentsCreate,
@@ -336,7 +363,20 @@ public static class PermissionCatalog
         CustomsShipmentsDelete
     ];
 
-    // Permissions available to Supervisor Customs Clearance Operation
+    // Permissions available to Import Customs Clearance Operation Executive (Ocean Import only)
+    public static readonly IReadOnlyCollection<PermissionKey> ImportCustomsClearanceOperationExecutivePermissions =
+        [.. CustomsExecutiveBasePermissions, CustomsOceanImportView];
+
+    // Permissions available to Export Customs Clearance Operation Executive (Ocean Export only)
+    public static readonly IReadOnlyCollection<PermissionKey> ExportCustomsClearanceOperationExecutivePermissions =
+        [.. CustomsExecutiveBasePermissions, CustomsOceanExportView];
+
+    // Permissions available to Domestic Customs Clearance Operation Executive (Domestic only)
+    public static readonly IReadOnlyCollection<PermissionKey> DomesticCustomsClearanceOperationExecutivePermissions =
+        [.. CustomsExecutiveBasePermissions, CustomsDomesticView];
+
+    // Permissions available to Supervisor Customs Clearance Operation: all reports + take over.
+    // Dashboard access (reports.* / customsclearance.dashboard.view) is temporarily NOT granted.
     public static readonly IReadOnlyCollection<PermissionKey> SupervisorCustomsClearanceOperationPermissions =
     [
         CustomsShipmentsView,
@@ -345,9 +385,26 @@ public static class PermissionCatalog
         CustomsShipmentsClose,
         CustomsShipmentsDelete,
         CustomsShipmentsTakeOver,
+        CustomsOceanImportView,
+        CustomsOceanExportView,
+        CustomsDomesticView
+    ];
+
+    // Revoked from Supervisor Customs Clearance Operation on already-seeded databases (no dashboard for now).
+    public static readonly IReadOnlyCollection<PermissionKey> SupervisorCustomsClearanceOperationRevokedPermissions =
+    [
         ReportsView,
         ReportsUpload,
-        ReportsDownload
+        ReportsDownload,
+        CustomsDashboardView
+    ];
+
+    // The three customs report-type scopes.
+    public static readonly IReadOnlyCollection<PermissionKey> CustomsReportScopePermissions =
+    [
+        CustomsOceanImportView,
+        CustomsOceanExportView,
+        CustomsDomesticView
     ];
 
     // Permissions available to SubAccounts
@@ -425,6 +482,12 @@ public static class PermissionCatalog
         CustomsFinanceView,
         CustomsFinanceEdit,
         CustomsShipmentsTakeOver,
+        CustomsCostStatusSent,
+        CustomsCostStatusReceived,
+        CustomsOceanImportView,
+        CustomsOceanExportView,
+        CustomsDomesticView,
+        CustomsDashboardView,
 
         // Website - Contact Inquiries
         ContactInquiriesCreate,
@@ -487,6 +550,7 @@ public static class PermissionCatalog
         OperationsDelete,
         OperationsDeliver, // ???
         OperationsReopen,
+        OperationsDestinationsManage,
 
         // Notifications
         NotificationsView,

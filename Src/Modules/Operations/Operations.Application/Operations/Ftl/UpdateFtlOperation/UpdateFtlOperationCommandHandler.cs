@@ -70,6 +70,21 @@ public sealed class UpdateFtlOperationCommandHandler(
             return null;
         }
 
+        // True when any row in the span explicitly carries one of the keys (even with an empty value),
+        // which distinguishes "user cleared the field" from "field omitted from the payload".
+        static bool SpanHasKey(List<FtlTripDto> rows, params string[] keys)
+        {
+            foreach (var r in rows)
+            {
+                if (r.Fields == null) continue;
+                foreach (var k in keys)
+                {
+                    if (r.Fields.ContainsKey(k)) return true;
+                }
+            }
+            return false;
+        }
+
         foreach (var s in command.Shipments)
         {
             var opRef = s.Ref?.Trim().ToUpperInvariant() ?? string.Empty;
@@ -249,7 +264,8 @@ public sealed class UpdateFtlOperationCommandHandler(
                             string.IsNullOrWhiteSpace(commodity) ? existingShipment.Commodity : commodity,
                             string.IsNullOrWhiteSpace(line) ? existingShipment.Terminal : line,
                             string.IsNullOrWhiteSpace(dest) ? existingShipment.Destination : dest,
-                            string.IsNullOrWhiteSpace(fullAddress) ? existingShipment.FullAddress : fullAddress,
+                            // Sent (even empty) → use it, so an emptied cell clears the address; omitted → keep existing.
+                            SpanHasKey(spanRows, "fullAddress", "address") ? fullAddress : existingShipment.FullAddress,
                             string.IsNullOrWhiteSpace(aod) ? existingShipment.AOD : aod,
                             invRcv ?? existingShipment.InvoicesReceivedDate,
                             string.IsNullOrWhiteSpace(transInv) ? existingShipment.TransporterInvoiceNo : transInv,

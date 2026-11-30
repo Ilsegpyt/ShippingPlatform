@@ -13,7 +13,11 @@ public class CustomsFinanceRequestConfiguration
         {
             table.HasCheckConstraint(
                 "CK_CustomsFinanceRequests_Status",
-                "[Status] IN ('Pending', 'Approved', 'Deferred', 'OnHold', 'Draft')");
+                "[Status] IN ('Pending', 'Approved', 'Deferred', 'OnHold', 'Draft', 'Disbursed')");
+
+            table.HasCheckConstraint(
+                "CK_CustomsFinanceRequests_Kind",
+                "[Kind] IN ('Arrival', 'Release')");
 
             table.HasCheckConstraint(
                 "CK_CustomsFinanceRequests_DeferredUntilDate",
@@ -32,12 +36,21 @@ public class CustomsFinanceRequestConfiguration
                 "[Usd] IS NULL OR [Usd] >= 0");
         });
 
-        builder.HasKey(x => x.ShipmentId);
+        builder.HasKey(x => x.Id);
 
+        builder.Property(x => x.Id)
+            .ValueGeneratedNever();
+
+        // One shipment can have one Arrival and one Release request.
         builder.HasOne<CustomsShipment>()
-            .WithOne()
-            .HasForeignKey<CustomsFinanceRequest>(x => x.ShipmentId)
+            .WithMany()
+            .HasForeignKey(x => x.ShipmentId)
             .OnDelete(DeleteBehavior.Cascade);
+
+        builder.Property(x => x.Kind)
+            .HasConversion<string>()
+            .HasMaxLength(20)
+            .IsRequired();
 
         builder.Property(x => x.Status)
             .HasConversion<string>()
@@ -49,6 +62,9 @@ public class CustomsFinanceRequestConfiguration
 
         builder.Property(x => x.Note)
             .HasMaxLength(500);
+
+        builder.Property(x => x.ItemName)
+            .HasMaxLength(150);
 
         builder.Property(x => x.Egp)
             .HasColumnType("decimal(18,2)");
@@ -69,7 +85,16 @@ public class CustomsFinanceRequestConfiguration
             .HasMaxLength(200)
             .IsRequired();
 
-        builder.HasIndex(x => new { x.Status, x.DeferredUntilDate })
-            .HasDatabaseName("IX_CustomsFinanceRequests_Status_DeferredUntilDate");
+        builder.HasMany(x => x.ExtraAmounts)
+            .WithOne()
+            .HasForeignKey(x => x.FinanceRequestId)
+            .OnDelete(DeleteBehavior.Cascade);
+
+        builder.HasIndex(x => new { x.ShipmentId, x.Kind })
+            .IsUnique()
+            .HasDatabaseName("UX_CustomsFinanceRequests_ShipmentId_Kind");
+
+        builder.HasIndex(x => new { x.Kind, x.Status, x.DeferredUntilDate })
+            .HasDatabaseName("IX_CustomsFinanceRequests_Kind_Status_DeferredUntilDate");
     }
 }

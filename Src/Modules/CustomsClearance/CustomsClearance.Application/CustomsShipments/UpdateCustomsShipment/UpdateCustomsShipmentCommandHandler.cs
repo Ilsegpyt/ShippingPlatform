@@ -2,6 +2,7 @@ using BuildingBlocks.Application;
 using BuildingBlocks.Application.Abstractions;
 using CustomsClearance.Application.Abstractions;
 using CustomsClearance.Application.Abstractions.Repositories;
+using CustomsClearance.Application.CustomsShipments.CloseCustomsShipment;
 using CustomsClearance.Application.CustomsShipments.SoftLock;
 using CustomsClearance.Domain.Entities;
 using CustomsClearance.Domain.Enums;
@@ -63,6 +64,11 @@ public sealed class UpdateCustomsShipmentCommandHandler(
         if (shipment.LockedByUserId == currentUser.UserId)
             shipment.ReleaseLock();
 
+        // Ocean import closes automatically once the stage reaches port release.
+        if (shipment.ReportType == ReportType.OceanImport &&
+            OceanImportStage.ClosesShipment(shipment.OceanImportDetails?.CurrentStage))
+            await CustomsShipmentClosing.CloseAsync(shipment, currentUser, now, ct);
+
         await customsClearanceUnitOfWork.SaveChangesAsync(ct);
 
         return Result.Success();
@@ -117,6 +123,14 @@ public sealed class UpdateCustomsShipmentCommandHandler(
         details.InspectionDate = OceanImportTrack.AllowsInspection(details.Track) ? d.InspectionDate : null;
         details.CurrentStage = Clean(d.CurrentStage);
 
+        // FCL Customs Suggestions trigger: None -> Pending only (Pending / Approved / Dismissed never re-trigger).
+        if (details.FclSuggestionStatus == FclSuggestionStatus.None &&
+            OceanImportStage.SuggestsFcl(details.CurrentStage))
+        {
+            details.FclSuggestionStatus = FclSuggestionStatus.Pending;
+            details.FclSuggestedAtUtc = clock.GetUtcNow().UtcDateTime;
+        }
+
         return Result.Success();
     }
 
@@ -134,7 +148,7 @@ public sealed class UpdateCustomsShipmentCommandHandler(
         var details = shipment.OceanExportDetails!;
 
         var customsArea = Clean(d.CustomsArea);
-        if (details.ClearanceType == OceanExportClearanceType.Certificate && customsArea is not null)
+        if (details.CertificationType == OceanExportCertificationType.Certificate && customsArea is not null)
             return Result.Failure("Customs area must be blank for Certificate.");
 
         // NumberOfContainers is a locked create-form field for Ocean export.

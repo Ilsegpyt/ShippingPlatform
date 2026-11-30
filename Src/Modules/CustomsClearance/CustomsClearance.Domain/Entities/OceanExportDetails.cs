@@ -6,7 +6,9 @@ public class OceanExportDetails
 {
     public Guid ShipmentId { get; set; }
 
-    public OceanExportClearanceType ClearanceType { get; set; }
+    public OceanExportCertificationType CertificationType { get; set; }
+
+    public CustomsClearanceType ClearanceType { get; set; }
 
     public string? CustomsArea { get; set; } // Only when Bosla
 

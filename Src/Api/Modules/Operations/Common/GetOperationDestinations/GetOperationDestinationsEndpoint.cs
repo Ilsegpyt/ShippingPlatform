@@ -51,7 +51,7 @@ public static class GetOperationDestinationsEndpoint
                 isDeleted = x.IsDeleted
             }));
         })
-        .RequirePermission(PermissionCatalog.OperationsCreate);
+        .RequireAnyPermission(PermissionCatalog.OperationsCreate, PermissionCatalog.OperationsDestinationsManage);
 
         app.MapGet("/api/operations/destinations/{id:guid}", async (
             Guid id,
@@ -63,6 +63,6 @@ public static class GetOperationDestinationsEndpoint
                 ? Results.Ok(new { id = item.Id, name = item.Name, isActive = item.IsActive && !item.IsDeleted, isDeleted = item.IsDeleted })
                 : Results.NotFound();
         })
-        .RequirePermission(PermissionCatalog.OperationsCreate);
+        .RequireAnyPermission(PermissionCatalog.OperationsCreate, PermissionCatalog.OperationsDestinationsManage);
     }
 }

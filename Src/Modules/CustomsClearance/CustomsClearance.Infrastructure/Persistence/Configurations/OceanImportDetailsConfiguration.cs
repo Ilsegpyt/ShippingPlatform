@@ -1,4 +1,5 @@
 using CustomsClearance.Domain.Entities;
+using CustomsClearance.Domain.Enums;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
@@ -13,7 +14,7 @@ public class OceanImportDetailsConfiguration
         {
             table.HasCheckConstraint(
                 "CK_OceanImportDetails_ClearanceType",
-                "[ClearanceType] IN ('Import', 'Transit')");
+                "[ClearanceType] IN ('Final', 'Transit', 'Drawback', 'Temporary', 'Personal', 'Exemptions', 'CustomsSuspense', 'RepairAndReturn', 'DisplayAndReturn')");
 
             table.HasCheckConstraint(
                 "CK_OceanImportDetails_AcidNumber",
@@ -34,13 +35,17 @@ public class OceanImportDetailsConfiguration
             table.HasCheckConstraint(
                 "CK_OceanImportDetails_Track",
                 "[Track] IS NULL OR [Track] IN ('Blue', 'Yellow', 'Green', 'Red', 'GreenImports')");
+
+            table.HasCheckConstraint(
+                "CK_OceanImportDetails_FclSuggestionStatus",
+                "[FclSuggestionStatus] IN ('None', 'Pending', 'Approved', 'Dismissed')");
         });
 
         builder.HasKey(x => x.ShipmentId);
 
         builder.Property(x => x.ClearanceType)
             .HasConversion<string>()
-            .HasMaxLength(20)
+            .HasMaxLength(40)
             .IsRequired();
 
         builder.Property(x => x.AcidNumber)
@@ -95,6 +100,19 @@ public class OceanImportDetailsConfiguration
 
         builder.Property(x => x.CurrentStage)
             .HasMaxLength(200);
+
+        builder.Property(x => x.FclSuggestionStatus)
+            .HasConversion<string>()
+            .HasMaxLength(20)
+            .HasDefaultValue(FclSuggestionStatus.None)
+            .HasSentinel(FclSuggestionStatus.None)
+            .IsRequired();
+
+        builder.Property(x => x.FclDecidedByName)
+            .HasMaxLength(200);
+
+        builder.HasIndex(x => x.FclSuggestionStatus)
+            .HasDatabaseName("IX_OceanImportDetails_FclSuggestionStatus");
 
         builder.HasIndex(x => x.AcidNumber)
             .IsUnique()

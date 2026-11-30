@@ -26,8 +26,10 @@ public sealed class GetCustomsShipmentsQueryHandler(
             query.ReportType == ReportType.OceanImport &&
             query.Status == CustomsShipmentStatus.Open;
 
+        var doCutoffUtc = CustomsAlerts.DoCutoffUtc(clock);
+
         var filter = alertsApply && query.Alert is { } alert
-            ? CustomsAlerts.Predicate(alert, today)
+            ? CustomsAlerts.Predicate(alert, today, customsShipmentRepository.ArrivalBatchShipmentIds(doCutoffUtc))
             : null;
 
         var (items, totalCount) =
@@ -41,11 +43,20 @@ public sealed class GetCustomsShipmentsQueryHandler(
                 query.RulesJson,
                 query.SortBy,
                 query.SortDirection,
+                query.CreatedByUserId,
                 ct);
+
+        // D/O alert per row: which shipments of this page are in an Arrival batch approved 24h+ ago.
+        var doOverdueIds = alertsApply
+            ? (await customsShipmentRepository.GetArrivalBatchShipmentIdsAsync(
+                items.Where(x => x.OceanImportDetails is { DoDate: null }).Select(x => x.Id).ToList(),
+                doCutoffUtc,
+                ct)).ToHashSet()
+            : [];
 
         var result = new PagedResult<CustomsShipmentListItem>(
             items
-                .Select(x => new CustomsShipmentListItem(x, CustomsAlerts.Evaluate(x, today)))
+                .Select(x => new CustomsShipmentListItem(x, CustomsAlerts.Evaluate(x, today, doOverdueIds.Contains(x.Id))))
                 .ToList(),
             totalCount,
             pageNumber,

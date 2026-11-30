@@ -24,6 +24,6 @@ public static class UpdateDestinationEndpoint
                 ? Results.Ok(new { success = true })
                 : Results.BadRequest(new { error = result.Error });
         })
-        .RequirePermission(PermissionCatalog.OperationsEdit);
+        .RequireAnyPermission(PermissionCatalog.OperationsEdit, PermissionCatalog.OperationsDestinationsManage);
     }
 }

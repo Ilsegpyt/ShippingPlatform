@@ -52,6 +52,11 @@ public static class FtlNormalizationHelper
         {
             fields["dest"] = destVal.Trim();
         }
+        // Clean full address (an explicitly sent empty value is kept as-is so it can clear the stored address)
+        if (fields.TryGetValue("fullAddress", out var fullAddressVal) && !string.IsNullOrWhiteSpace(fullAddressVal))
+        {
+            fields["fullAddress"] = fullAddressVal.Trim();
+        }
         if (fields.TryGetValue("aod", out var aodVal) && !string.IsNullOrWhiteSpace(aodVal))
         {
             fields["aod"] = aodVal.Trim();

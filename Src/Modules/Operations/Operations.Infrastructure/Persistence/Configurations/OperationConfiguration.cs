@@ -35,14 +35,14 @@ public sealed class OperationConfiguration : IEntityTypeConfiguration<Operation>
             .HasConversion(
                 source => source.ToString().ToLowerInvariant(),
                 source => Enum.Parse<Operations.Domain.Enums.OperationSource>(source, ignoreCase: true))
-            .HasMaxLength(8)
+            .HasMaxLength(20)
             .HasDefaultValue(Operations.Domain.Enums.OperationSource.Form);
 
         builder.ToTable("Operations", table =>
         {
             table.HasCheckConstraint(
                 "CK_Operations_Source",
-                "[Source] IN ('form', 'import', 'fcl')");
+                "[Source] IN ('form', 'import', 'fcl', 'customsclearance')");
         });
 
         builder.Property(x => x.ShipmentNumber)

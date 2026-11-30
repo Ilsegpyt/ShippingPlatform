@@ -16,8 +16,12 @@ public static class UpdateCustomsShipmentEndpoint
                 Guid id,
                 UpdateCustomsShipmentRequest request,
                 ISender sender,
+                HttpContext http,
                 CancellationToken ct) =>
             {
+                if (await CustomsReportAccess.ForbidIfShipmentNotAllowedAsync(http, sender, id, ct) is { } forbidden)
+                    return forbidden;
+
                 var command = new UpdateCustomsShipmentCommand(
                     id,
                     request.ShipmentNumber,

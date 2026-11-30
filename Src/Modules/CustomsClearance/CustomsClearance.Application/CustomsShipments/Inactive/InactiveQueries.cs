@@ -14,7 +14,8 @@ public sealed record GetInactiveCustomsShipmentsQuery(
     string? InactiveBy,
     CustomsInactiveDateType DateType,
     DateOnly? DateFrom,
-    DateOnly? DateTo)
+    DateOnly? DateTo,
+    IReadOnlyCollection<ReportType>? ReportTypes = null)
     : IRequest<Result<PagedResult<CustomsShipment>>>;
 
 public sealed class GetInactiveCustomsShipmentsQueryHandler(
@@ -37,7 +38,8 @@ public sealed class GetInactiveCustomsShipmentsQueryHandler(
             query.InactiveBy,
             query.DateType,
             query.DateFrom is { } from ? CustomsCairoTime.DayStartUtc(from) : null,
-            query.DateTo is { } to ? CustomsCairoTime.DayStartUtc(to.AddDays(1)) : null);
+            query.DateTo is { } to ? CustomsCairoTime.DayStartUtc(to.AddDays(1)) : null,
+            query.ReportTypes);
 
         var (items, totalCount) = await customsShipmentRepository.GetInactivePagedAsync(
             filter, pageNumber, pageSize, ct);
@@ -47,7 +49,9 @@ public sealed class GetInactiveCustomsShipmentsQueryHandler(
 }
 
 // ---------- "Inactive by" filter options ----------
-public sealed record GetCustomsInactiveByNamesQuery(ReportType? ReportType)
+public sealed record GetCustomsInactiveByNamesQuery(
+    ReportType? ReportType,
+    IReadOnlyCollection<ReportType>? ReportTypes = null)
     : IRequest<Result<IReadOnlyList<string>>>;
 
 public sealed class GetCustomsInactiveByNamesQueryHandler(
@@ -57,7 +61,7 @@ public sealed class GetCustomsInactiveByNamesQueryHandler(
     public async Task<Result<IReadOnlyList<string>>> Handle(
         GetCustomsInactiveByNamesQuery query,
         CancellationToken ct) =>
-        Result.Success(await customsShipmentRepository.GetInactiveByNamesAsync(query.ReportType, ct));
+        Result.Success(await customsShipmentRepository.GetInactiveByNamesAsync(query.ReportType, query.ReportTypes, ct));
 }
 
 // ---------- Counts for tab badges (one grouped query, no rows) ----------
@@ -68,7 +72,9 @@ public sealed record CustomsShipmentCounts(
     CustomsCountsByReport Closed,
     CustomsCountsByReport Inactive);
 
-public sealed record GetCustomsShipmentCountsQuery : IRequest<Result<CustomsShipmentCounts>>;
+// ClosedCreatedByUserId non-null: Closed counts only the shipments created by this user (executive Closed scope).
+public sealed record GetCustomsShipmentCountsQuery(string? ClosedCreatedByUserId = null)
+    : IRequest<Result<CustomsShipmentCounts>>;
 
 public sealed class GetCustomsShipmentCountsQueryHandler(
     ICustomsShipmentRepository customsShipmentRepository)
@@ -78,7 +84,7 @@ public sealed class GetCustomsShipmentCountsQueryHandler(
         GetCustomsShipmentCountsQuery query,
         CancellationToken ct)
     {
-        var rows = await customsShipmentRepository.GetCountsAsync(ct);
+        var rows = await customsShipmentRepository.GetCountsAsync(query.ClosedCreatedByUserId, ct);
 
         CustomsCountsByReport Sum(Func<CustomsShipmentCountRow, bool> pick)
         {

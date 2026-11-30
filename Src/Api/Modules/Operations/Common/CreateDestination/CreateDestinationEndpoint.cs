@@ -24,6 +24,6 @@ public static class CreateDestinationEndpoint
                 ? Results.Ok(new { id = result.Value })
                 : Results.BadRequest(new { error = result.Error });
         })
-        .RequirePermission(PermissionCatalog.OperationsCreate);
+        .RequireAnyPermission(PermissionCatalog.OperationsCreate, PermissionCatalog.OperationsDestinationsManage);
     }
 }

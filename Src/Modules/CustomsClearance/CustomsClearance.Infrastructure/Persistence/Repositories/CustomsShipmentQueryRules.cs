@@ -96,10 +96,14 @@ internal static class CustomsShipmentQueryRules
 
             // ----- shared by several reports -----
             case "clearancetype":
-                if (Enum.TryParse<OceanImportClearanceType>(term, true, out var importType))
-                    return x => x.OceanImportDetails != null && x.OceanImportDetails.ClearanceType == importType;
-                if (Enum.TryParse<OceanExportClearanceType>(term, true, out var exportType))
-                    return x => x.OceanExportDetails != null && x.OceanExportDetails.ClearanceType == exportType;
+                if (Enum.TryParse<CustomsClearanceType>(term, true, out var clearanceType))
+                    return x =>
+                        (x.OceanImportDetails != null && x.OceanImportDetails.ClearanceType == clearanceType) ||
+                        (x.OceanExportDetails != null && x.OceanExportDetails.ClearanceType == clearanceType);
+                return x => false;
+            case "certificationtype":
+                if (Enum.TryParse<OceanExportCertificationType>(term, true, out var certificationType))
+                    return x => x.OceanExportDetails != null && x.OceanExportDetails.CertificationType == certificationType;
                 return x => false;
             case "pod":
                 return x =>
@@ -222,6 +226,7 @@ internal static class CustomsShipmentQueryRules
             "clearancetype" => export
                 ? Sort(query, x => x.OceanExportDetails!.ClearanceType, asc)
                 : Sort(query, x => x.OceanImportDetails!.ClearanceType, asc),
+            "certificationtype" => Sort(query, x => x.OceanExportDetails!.CertificationType, asc),
             "pod" => export
                 ? Sort(query, x => x.OceanExportDetails!.Pod, asc)
                 : Sort(query, x => x.OceanImportDetails!.Pod, asc),

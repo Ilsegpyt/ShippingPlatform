@@ -9,11 +9,17 @@ namespace CustomsClearance.Infrastructure.Persistence.Repositories;
 public sealed class CustomsFinanceRepository(CustomsClearanceDbContext dbContext)
     : ICustomsFinanceRepository
 {
+    private static readonly string[] ReleaseStages = CustomsReleaseStage.Qualifying.ToArray();
+
     private sealed class Source
     {
         public CustomsShipment Shipment { get; init; } = null!;
         public DateOnly EtaDate { get; init; }
+        public DateOnly? AtaDate { get; init; }
         public string Mbl { get; init; } = null!;
+        public string? ShippingLine { get; init; }
+        public string? CurrentStage { get; init; }
+        public string? Track { get; init; }
         public CustomsFinanceRequest? Finance { get; init; }
     }
 
@@ -22,8 +28,55 @@ public sealed class CustomsFinanceRepository(CustomsClearanceDbContext dbContext
         dbContext.CustomsFinanceRequests.Add(request);
     }
 
-    public Task<CustomsFinanceRequest?> GetForUpdateAsync(Guid shipmentId, CancellationToken ct = default) =>
-        dbContext.CustomsFinanceRequests.FirstOrDefaultAsync(x => x.ShipmentId == shipmentId, ct);
+    public void AddExtraAmount(CustomsFinanceExtraAmount amount)
+    {
+        dbContext.CustomsFinanceExtraAmounts.Add(amount);
+    }
+
+    public void RemoveExtraAmount(CustomsFinanceExtraAmount amount)
+    {
+        dbContext.CustomsFinanceExtraAmounts.Remove(amount);
+    }
+
+    public void AddBatch(CustomsFinanceApprovalBatch batch)
+    {
+        dbContext.CustomsFinanceApprovalBatches.Add(batch);
+    }
+
+    public Task<CustomsFinanceRequest?> GetForUpdateAsync(
+        Guid shipmentId,
+        CustomsFinanceKind kind,
+        CancellationToken ct = default) =>
+        dbContext.CustomsFinanceRequests
+            .Include(x => x.ExtraAmounts)
+            .FirstOrDefaultAsync(x => x.ShipmentId == shipmentId && x.Kind == kind, ct);
+
+    public async Task<IReadOnlyList<CustomsFinanceRequest>> GetManyForUpdateAsync(
+        IReadOnlyCollection<Guid> shipmentIds,
+        CustomsFinanceKind kind,
+        CancellationToken ct = default) =>
+        await dbContext.CustomsFinanceRequests
+            .Include(x => x.ExtraAmounts)
+            .Where(x => x.Kind == kind && shipmentIds.Contains(x.ShipmentId))
+            .ToListAsync(ct);
+
+    public async Task<IReadOnlyList<CustomsFinanceBatchShipment>> GetOpenOceanImportShipmentsAsync(
+        IReadOnlyCollection<Guid> shipmentIds,
+        CancellationToken ct = default) =>
+        await dbContext.CustomsShipments
+            .AsNoTracking()
+            .Where(s => shipmentIds.Contains(s.Id)
+                        && s.ReportType == ReportType.OceanImport
+                        && s.Status == CustomsShipmentStatus.Open)
+            .Select(s => new CustomsFinanceBatchShipment(
+                s.Id,
+                s.ShipmentNumber,
+                s.ClientId,
+                s.OceanImportDetails!.Mbl,
+                s.OceanImportDetails.ShippingLine,
+                s.OceanImportDetails.EtaDate,
+                s.OceanImportDetails.AtaDate))
+            .ToListAsync(ct);
 
     public Task<bool> IsOpenOceanImportAsync(Guid shipmentId, CancellationToken ct = default) =>
         dbContext.CustomsShipments.AnyAsync(
@@ -33,6 +86,7 @@ public sealed class CustomsFinanceRepository(CustomsClearanceDbContext dbContext
             ct);
 
     public async Task<(IReadOnlyList<CustomsFinanceRow> Items, int TotalCount, CustomsFinanceTotals Totals)> GetPagedAsync(
+        CustomsFinanceKind kind,
         CustomsFinanceTab tab,
         DateOnly today,
         string? search,
@@ -40,19 +94,38 @@ public sealed class CustomsFinanceRepository(CustomsClearanceDbContext dbContext
         int pageSize,
         CancellationToken ct = default)
     {
-        var query = ApplySearch(ForTab(tab, today), search);
+        var query = ApplySearch(ForTab(kind, tab, today), search);
 
         var totalCount = await query.CountAsync(ct);
 
-        var totals = tab == CustomsFinanceTab.Approved && totalCount > 0
-            ? await query
+        // Totals for every tab (Excluded included, harmless): base currencies in SQL, extras grouped by code.
+        var totals = CustomsFinanceTotals.Empty;
+        if (totalCount > 0)
+        {
+            var sums = await query
                 .GroupBy(_ => 1)
-                .Select(g => new CustomsFinanceTotals(
-                    g.Sum(x => x.Finance == null ? null : x.Finance.Egp),
-                    g.Sum(x => x.Finance == null ? null : x.Finance.Eur),
-                    g.Sum(x => x.Finance == null ? null : x.Finance.Usd)))
-                .FirstOrDefaultAsync(ct) ?? new CustomsFinanceTotals(null, null, null)
-            : new CustomsFinanceTotals(null, null, null);
+                .Select(g => new
+                {
+                    Egp = g.Sum(x => x.Finance == null ? null : x.Finance.Egp),
+                    Eur = g.Sum(x => x.Finance == null ? null : x.Finance.Eur),
+                    Usd = g.Sum(x => x.Finance == null ? null : x.Finance.Usd),
+                })
+                .FirstOrDefaultAsync(ct);
+
+            var financeIds = query.Where(x => x.Finance != null).Select(x => x.Finance!.Id);
+            var extras = await dbContext.CustomsFinanceExtraAmounts
+                .AsNoTracking()
+                .Where(e => financeIds.Contains(e.FinanceRequestId))
+                .GroupBy(e => e.CurrencyCode)
+                .Select(g => new { Code = g.Key, Total = g.Sum(e => e.Amount) })
+                .ToListAsync(ct);
+
+            totals = new CustomsFinanceTotals(
+                sums?.Egp,
+                sums?.Eur,
+                sums?.Usd,
+                extras.OrderBy(x => x.Code, StringComparer.Ordinal).ToDictionary(x => x.Code, x => x.Total));
+        }
 
         var ordered = tab switch
         {
@@ -62,33 +135,87 @@ public sealed class CustomsFinanceRepository(CustomsClearanceDbContext dbContext
             CustomsFinanceTab.Excluded => query
                 .OrderByDescending(x => x.Finance!.UpdatedAtUtc)
                 .ThenBy(x => x.EtaDate),
+            _ when kind == CustomsFinanceKind.Release => query
+                .OrderBy(x => x.AtaDate)
+                .ThenBy(x => x.Shipment.ShipmentNumber),
             _ => query
                 .OrderBy(x => x.EtaDate)
                 .ThenBy(x => x.Shipment.ShipmentNumber),
         };
 
-        var items = await ordered
+        var page = await ordered
             .ThenBy(x => x.Shipment.Id)
             .Skip((pageNumber - 1) * pageSize)
             .Take(pageSize)
-            .Select(x => new CustomsFinanceRow(
+            .Select(x => new
+            {
                 x.Shipment.Id,
                 x.Shipment.ShipmentNumber,
                 x.Shipment.ClientId,
                 x.Shipment.CertificateNumber,
                 x.Mbl,
+                x.ShippingLine,
                 x.EtaDate,
-                x.Finance == null ? null : x.Finance.Status,
-                x.Finance == null ? null : x.Finance.DeferredUntilDate,
-                x.Finance == null ? null : x.Finance.Note,
-                x.Finance == null ? null : x.Finance.ApprovedAtUtc,
-                x.Finance == null ? null : x.Finance.ApprovedByName,
-                x.Finance == null ? null : x.Finance.UpdatedAtUtc,
-                x.Finance == null ? null : x.Finance.UpdatedByName,
-                x.Finance == null ? null : x.Finance.Egp,
-                x.Finance == null ? null : x.Finance.Eur,
-                x.Finance == null ? null : x.Finance.Usd))
+                x.AtaDate,
+                x.CurrentStage,
+                FinanceId = x.Finance == null ? (Guid?)null : x.Finance.Id,
+                ItemName = x.Finance == null ? null : x.Finance.ItemName,
+                Status = x.Finance == null ? (CustomsFinanceStatus?)null : x.Finance.Status,
+                DeferredUntilDate = x.Finance == null ? null : x.Finance.DeferredUntilDate,
+                Note = x.Finance == null ? null : x.Finance.Note,
+                ApprovedAtUtc = x.Finance == null ? null : x.Finance.ApprovedAtUtc,
+                ApprovedByName = x.Finance == null ? null : x.Finance.ApprovedByName,
+                UpdatedAtUtc = x.Finance == null ? (DateTime?)null : x.Finance.UpdatedAtUtc,
+                UpdatedByName = x.Finance == null ? null : x.Finance.UpdatedByName,
+                Egp = x.Finance == null ? null : x.Finance.Egp,
+                Eur = x.Finance == null ? null : x.Finance.Eur,
+                Usd = x.Finance == null ? null : x.Finance.Usd,
+            })
             .ToListAsync(ct);
+
+        var pageFinanceIds = page.Where(x => x.FinanceId != null).Select(x => x.FinanceId!.Value).ToList();
+        var pageExtras = pageFinanceIds.Count == 0
+            ? []
+            : await dbContext.CustomsFinanceExtraAmounts
+                .AsNoTracking()
+                .Where(e => pageFinanceIds.Contains(e.FinanceRequestId))
+                .ToListAsync(ct);
+
+        var extrasByFinance = pageExtras
+            .GroupBy(e => e.FinanceRequestId)
+            .ToDictionary(
+                g => g.Key,
+                g => (IReadOnlyDictionary<string, decimal>)g
+                    .OrderBy(e => e.CurrencyCode, StringComparer.Ordinal)
+                    .ToDictionary(e => e.CurrencyCode, e => e.Amount));
+
+        IReadOnlyDictionary<string, decimal> none = new Dictionary<string, decimal>();
+
+        var items = page
+            .Select(x => new CustomsFinanceRow(
+                x.Id,
+                x.ShipmentNumber,
+                x.ClientId,
+                x.CertificateNumber,
+                x.Mbl,
+                x.ShippingLine,
+                x.EtaDate,
+                x.AtaDate,
+                x.CurrentStage,
+                kind,
+                kind == CustomsFinanceKind.Arrival ? CustomsFinanceItem.Arrival : x.ItemName,
+                x.Status,
+                x.DeferredUntilDate,
+                x.Note,
+                x.ApprovedAtUtc,
+                x.ApprovedByName,
+                x.UpdatedAtUtc,
+                x.UpdatedByName,
+                x.Egp,
+                x.Eur,
+                x.Usd,
+                x.FinanceId is { } fid && extrasByFinance.TryGetValue(fid, out var extra) ? extra : none))
+            .ToList();
 
         return (items, totalCount, totals);
     }
@@ -102,27 +229,76 @@ public sealed class CustomsFinanceRepository(CustomsClearanceDbContext dbContext
         return query.Where(x =>
             (x.Shipment.ShipmentNumber != null && x.Shipment.ShipmentNumber.Contains(term)) ||
             (x.Shipment.CertificateNumber != null && x.Shipment.CertificateNumber.Contains(term)) ||
+            (x.ShippingLine != null && x.ShippingLine.Contains(term)) ||
             x.Mbl.Contains(term));
     }
 
-    public Task<int> CountAsync(CustomsFinanceTab tab, DateOnly today, CancellationToken ct = default) =>
-        ForTab(tab, today).CountAsync(ct);
+    public Task<int> CountAsync(
+        CustomsFinanceKind kind,
+        CustomsFinanceTab tab,
+        DateOnly today,
+        CancellationToken ct = default) =>
+        ForTab(kind, tab, today).CountAsync(ct);
 
-    // Open Ocean Import shipments (inactive ones are hidden by the global query filter) with their finance row, if any.
-    private IQueryable<Source> ForTab(CustomsFinanceTab tab, DateOnly today)
+    // Open Ocean Import shipments (inactive ones are hidden by the global query filter) with their finance row of this kind, if any.
+    private IQueryable<Source> ForTab(CustomsFinanceKind kind, CustomsFinanceTab tab, DateOnly today)
     {
+        var finances = dbContext.CustomsFinanceRequests.AsNoTracking().Where(f => f.Kind == kind);
+
         var query =
             from s in dbContext.CustomsShipments.AsNoTracking()
             where s.ReportType == ReportType.OceanImport && s.Status == CustomsShipmentStatus.Open
-            join f in dbContext.CustomsFinanceRequests.AsNoTracking() on s.Id equals f.ShipmentId into finance
+            join f in finances on s.Id equals f.ShipmentId into finance
             from f in finance.DefaultIfEmpty()
             select new Source
             {
                 Shipment = s,
                 EtaDate = s.OceanImportDetails!.EtaDate,
+                AtaDate = s.OceanImportDetails.AtaDate,
                 Mbl = s.OceanImportDetails.Mbl,
+                ShippingLine = s.OceanImportDetails.ShippingLine,
+                CurrentStage = s.OceanImportDetails.CurrentStage,
+                Track = s.OceanImportDetails.Track,
                 Finance = f,
             };
+
+        // Approved / Excluded are the same for both kinds.
+        switch (tab)
+        {
+            case CustomsFinanceTab.Approved:
+                return query.Where(x =>
+                    x.Finance != null && x.Finance.Status == CustomsFinanceStatus.Approved);
+            case CustomsFinanceTab.Excluded:
+                return query.Where(x =>
+                    x.Finance != null &&
+                    (x.Finance.Status == CustomsFinanceStatus.OnHold ||
+                     (x.Finance.Status == CustomsFinanceStatus.Deferred && x.Finance.DeferredUntilDate > today)));
+        }
+
+        if (kind == CustomsFinanceKind.Release)
+        {
+            // 15-day window starting on ATA (inclusive): AtaDate <= today <= AtaDate + 15.
+            // Qualifies by a release stage, or (Blue / Green track) from the day after ATA without any stage.
+            var windowStart = today.AddDays(-CustomsFinanceWindow.ForecastDays);
+            var yesterday = today.AddDays(-1);
+            const string pricingCompleted = CustomsReleaseStage.PricingCompleted;
+            const string blue = OceanImportTrack.Blue;
+            const string green = OceanImportTrack.Green;
+
+            return tab switch
+            {
+                CustomsFinanceTab.Forecast => query.Where(x =>
+                    x.AtaDate != null && x.AtaDate >= windowStart &&
+                    ((x.AtaDate <= today && x.CurrentStage != null && ReleaseStages.Contains(x.CurrentStage.Trim())) ||
+                     (x.AtaDate <= yesterday && (x.Track == blue || x.Track == green)))),
+                CustomsFinanceTab.Request => query.Where(x =>
+                    ((x.Finance == null || x.Finance.Status == CustomsFinanceStatus.Draft) &&
+                     x.CurrentStage != null && x.CurrentStage.Trim() == pricingCompleted) ||
+                    (x.Finance != null && x.Finance.Status == CustomsFinanceStatus.Pending) ||
+                    (x.Finance != null && x.Finance.Status == CustomsFinanceStatus.Deferred && x.Finance.DeferredUntilDate <= today)),
+                _ => query.Where(_ => false),
+            };
+        }
 
         var tomorrow = today.AddDays(1);
         var forecastEnd = today.AddDays(CustomsFinanceWindow.ForecastDays);
@@ -135,13 +311,62 @@ public sealed class CustomsFinanceRepository(CustomsClearanceDbContext dbContext
                 ((x.Finance == null || x.Finance.Status == CustomsFinanceStatus.Draft) && x.EtaDate == tomorrow) ||
                 (x.Finance != null && x.Finance.Status == CustomsFinanceStatus.Pending) ||
                 (x.Finance != null && x.Finance.Status == CustomsFinanceStatus.Deferred && x.Finance.DeferredUntilDate <= today)),
-            CustomsFinanceTab.Approved => query.Where(x =>
-                x.Finance != null && x.Finance.Status == CustomsFinanceStatus.Approved),
-            CustomsFinanceTab.Excluded => query.Where(x =>
-                x.Finance != null &&
-                (x.Finance.Status == CustomsFinanceStatus.OnHold ||
-                 (x.Finance.Status == CustomsFinanceStatus.Deferred && x.Finance.DeferredUntilDate > today))),
             _ => query.Where(_ => false),
         };
     }
+
+    // ---------- approval batches (History) ----------
+    public async Task<IReadOnlyList<string>> GetBatchReferencesAsync(string prefix, CancellationToken ct = default) =>
+        await dbContext.CustomsFinanceApprovalBatches
+            .AsNoTracking()
+            .Where(b => b.ReferenceNumber.StartsWith(prefix))
+            .Select(b => b.ReferenceNumber)
+            .ToListAsync(ct);
+
+    public async Task<(IReadOnlyList<CustomsFinanceApprovalBatch> Items, int TotalCount)> GetHistoryPagedAsync(
+        CustomsFinanceKind kind,
+        string? search,
+        int pageNumber,
+        int pageSize,
+        CancellationToken ct = default)
+    {
+        var query = dbContext.CustomsFinanceApprovalBatches.AsNoTracking().Where(b => b.Kind == kind);
+
+        if (!string.IsNullOrWhiteSpace(search))
+        {
+            var term = search.Trim();
+            query = query.Where(b =>
+                b.ReferenceNumber.Contains(term) ||
+                b.ApprovedByName.Contains(term) ||
+                b.Items.Any(i =>
+                    (i.ShipmentNumber != null && i.ShipmentNumber.Contains(term)) ||
+                    i.Mbl.Contains(term)));
+        }
+
+        var totalCount = await query.CountAsync(ct);
+
+        var ids = await query
+            .OrderByDescending(b => b.ApprovedAtUtc)
+            .ThenByDescending(b => b.ReferenceNumber)
+            .Skip((pageNumber - 1) * pageSize)
+            .Take(pageSize)
+            .Select(b => b.Id)
+            .ToListAsync(ct);
+
+        if (ids.Count == 0)
+            return ([], totalCount);
+
+        var batches = await dbContext.CustomsFinanceApprovalBatches
+            .AsNoTracking()
+            .Include(b => b.Items)
+            .Where(b => ids.Contains(b.Id))
+            .AsSplitQuery()
+            .ToListAsync(ct);
+
+        var order = ids.Select((id, i) => (id, i)).ToDictionary(x => x.id, x => x.i);
+        return (batches.OrderBy(b => order[b.Id]).ToList(), totalCount);
+    }
+
+    public Task<int> CountHistoryAsync(CustomsFinanceKind kind, CancellationToken ct = default) =>
+        dbContext.CustomsFinanceApprovalBatches.CountAsync(b => b.Kind == kind, ct);
 }

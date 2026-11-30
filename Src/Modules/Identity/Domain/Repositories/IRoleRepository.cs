@@ -9,5 +9,6 @@ public interface IRoleRepository
     Task<IReadOnlyList<Role>> GetAllAsync(CancellationToken ct = default);
     void Add(Role role);
     void Update(Role role);
+    void Remove(Role role);
 }
 

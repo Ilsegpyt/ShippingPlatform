@@ -1,6 +1,7 @@
 using System.Linq.Expressions;
 using CustomsClearance.Application.CustomsShipments.GetCustomsFilterOptions;
 using CustomsClearance.Application.CustomsShipments.Inactive;
+using CustomsClearance.Application.CustomsShipments.ReportAccess;
 using CustomsClearance.Domain.Entities;
 using CustomsClearance.Domain.Enums;
 
@@ -22,6 +23,7 @@ public interface ICustomsShipmentRepository
         string? rulesJson = null,
         string? sortBy = null,
         string? sortDirection = null,
+        string? createdByUserId = null, // non-null: only shipments created by this user
         CancellationToken ct = default);
 
     // Distinct values that exist on shipments of one tab (report, status, active / inactive), for rule dropdowns.
@@ -29,11 +31,23 @@ public interface ICustomsShipmentRepository
         ReportType? reportType,
         CustomsShipmentStatus? status,
         bool isDeleted,
+        IReadOnlyCollection<ReportType>? reportTypes,
+        string? createdByUserId = null, // non-null: only shipments created by this user
         CancellationToken ct = default);
 
     // Dashboard: all active shipments (Open + Closed), unpaged, with details and containers (no update logs).
     Task<IReadOnlyList<CustomsShipment>> GetForDashboardAsync(
         ReportType? reportType,
+        CancellationToken ct = default);
+
+    // Shipments in an Arrival finance approval batch approved at or before approvedAtOrBeforeUtc.
+    // Composable (not executed): used inside alert predicates so the D/O alert filters in SQL.
+    IQueryable<Guid> ArrivalBatchShipmentIds(DateTime approvedAtOrBeforeUtc);
+
+    // Same set, limited to the given shipments (one page of the table).
+    Task<IReadOnlyList<Guid>> GetArrivalBatchShipmentIdsAsync(
+        IReadOnlyCollection<Guid> shipmentIds,
+        DateTime approvedAtOrBeforeUtc,
         CancellationToken ct = default);
 
     Task<int> CountAsync(
@@ -52,10 +66,23 @@ public interface ICustomsShipmentRepository
     // Distinct DeletedByName values for the Inactive archive "Inactive by" filter.
     Task<IReadOnlyList<string>> GetInactiveByNamesAsync(
         ReportType? reportType,
+        IReadOnlyCollection<ReportType>? reportTypes,
         CancellationToken ct = default);
 
     // One grouped query: counts per report, status and active/inactive.
+    // closedCreatedByUserId non-null: active Closed shipments count only when created by this user.
     Task<IReadOnlyList<CustomsShipmentCountRow>> GetCountsAsync(
+        string? closedCreatedByUserId = null,
+        CancellationToken ct = default);
+
+    // ReportType of a shipment, active or inactive (report-scope authorization). Null when not found.
+    Task<ReportType?> GetReportTypeAsync(
+        Guid id,
+        CancellationToken ct = default);
+
+    // Status / active flag / creator of a shipment, active or inactive (Closed creator scope). Null when not found.
+    Task<CustomsShipmentAccessInfo?> GetAccessInfoAsync(
+        Guid id,
         CancellationToken ct = default);
 
     // Read by id, active or inactive (details drawer).
@@ -70,6 +97,13 @@ public interface ICustomsShipmentRepository
 
     Task<CustomsShipment?> GetForUpdateAsync(
         Guid id,
+        CancellationToken ct = default);
+
+    // FCL Customs Suggestions: active Ocean Import shipments whose suggestion is Pending (oldest first).
+    Task<IReadOnlyList<CustomsShipment>> GetPendingFclSuggestionsAsync(
+        CancellationToken ct = default);
+
+    Task<int> CountPendingFclSuggestionsAsync(
         CancellationToken ct = default);
 
     Task<bool> ExistsAsync(

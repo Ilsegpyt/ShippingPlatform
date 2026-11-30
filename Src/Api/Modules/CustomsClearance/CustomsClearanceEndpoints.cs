@@ -1,5 +1,6 @@
 using Api.Modules.CustomsClearance.CustomsShipments.AddCustomsUpdate;
 using Api.Modules.CustomsClearance.CustomsShipments.CloseCustomsShipment;
+using Api.Modules.CustomsClearance.CustomsShipments.CostStatus;
 using Api.Modules.CustomsClearance.CustomsShipments.CreateCustomsShipment;
 using Api.Modules.CustomsClearance.CustomsShipments.GetCustomsAlertsSummary;
 using Api.Modules.CustomsClearance.CustomsShipments.GetCustomsShipmentById;
@@ -25,6 +26,7 @@ public static class CustomsClearanceEndpoints
         CreateCustomsShipmentEndpoint.Map(app);
         UpdateCustomsShipmentEndpoint.Map(app);
         CloseCustomsShipmentEndpoint.Map(app);
+        CustomsCostStatusEndpoints.Map(app);
 
         GetCustomsUpdateLogsEndpoint.Map(app);
         AddCustomsUpdateEndpoint.Map(app);

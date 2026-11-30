@@ -12,12 +12,16 @@ public class OceanExportDetailsConfiguration
         builder.ToTable("OceanExportDetails", table =>
         {
             table.HasCheckConstraint(
+                "CK_OceanExportDetails_CertificationType",
+                "[CertificationType] IN ('Certificate', 'Bosla')");
+
+            table.HasCheckConstraint(
                 "CK_OceanExportDetails_ClearanceType",
-                "[ClearanceType] IN ('Certificate', 'Bosla')");
+                "[ClearanceType] IN ('Final', 'Transit', 'Drawback', 'Temporary', 'Personal', 'Exemptions', 'CustomsSuspense', 'RepairAndReturn', 'DisplayAndReturn')");
 
             table.HasCheckConstraint(
                 "CK_OceanExportDetails_CustomsArea",
-                "[ClearanceType] = 'Bosla' OR ([ClearanceType] = 'Certificate' AND ([CustomsArea] IS NULL OR [CustomsArea] = ''))");
+                "[CertificationType] = 'Bosla' OR ([CertificationType] = 'Certificate' AND ([CustomsArea] IS NULL OR [CustomsArea] = ''))");
 
             table.HasCheckConstraint(
                 "CK_OceanExportDetails_NumberOfContainers",
@@ -30,9 +34,14 @@ public class OceanExportDetailsConfiguration
 
         builder.HasKey(x => x.ShipmentId);
 
-        builder.Property(x => x.ClearanceType)
+        builder.Property(x => x.CertificationType)
             .HasConversion<string>()
             .HasMaxLength(20)
+            .IsRequired();
+
+        builder.Property(x => x.ClearanceType)
+            .HasConversion<string>()
+            .HasMaxLength(40)
             .IsRequired();
 
         builder.Property(x => x.CustomsArea)

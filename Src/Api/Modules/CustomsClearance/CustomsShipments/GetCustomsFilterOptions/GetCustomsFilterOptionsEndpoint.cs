@@ -18,12 +18,24 @@ public static class GetCustomsFilterOptionsEndpoint
             async (
                 ISender sender,
                 ICustomerQueries customerQueries,
+                HttpContext http,
                 CancellationToken ct,
                 ReportType? reportType = null,
                 CustomsShipmentStatus? status = null,
                 bool isDeleted = false) =>
             {
-                var result = await sender.Send(new GetCustomsFilterOptionsQuery(reportType, status, isDeleted), ct);
+                if (reportType is { } rt &&
+                    await CustomsReportAccess.ForbidIfReportNotAllowedAsync(http, rt) is { } forbidden)
+                    return forbidden;
+
+                var result = await sender.Send(
+                    new GetCustomsFilterOptionsQuery(
+                        reportType,
+                        status,
+                        isDeleted,
+                        await CustomsReportAccess.GetReportFilterAsync(http),
+                        isDeleted ? null : await CustomsReportAccess.GetClosedCreatorFilterAsync(http, status, ct)),
+                    ct);
 
                 if (!result.IsSuccess)
                     return Results.BadRequest(result.Error);
@@ -50,6 +62,7 @@ public static class GetCustomsFilterOptionsEndpoint
                     tracks = o.Tracks,
                     currentStages = o.CurrentStages,
                     customsAreas = o.CustomsAreas,
+                    certificationTypes = o.CertificationTypes,
                 });
             }).RequirePermission(PermissionCatalog.CustomsShipmentsView);
     }

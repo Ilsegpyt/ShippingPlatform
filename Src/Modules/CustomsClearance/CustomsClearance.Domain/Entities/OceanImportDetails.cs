@@ -6,7 +6,7 @@ public class OceanImportDetails
 {
     public Guid ShipmentId { get; set; }
 
-    public OceanImportClearanceType ClearanceType { get; set; }
+    public CustomsClearanceType ClearanceType { get; set; }
 
     public string? AcidNumber { get; set; }
     public string Mbl { get; set; } = null!;
@@ -37,4 +37,11 @@ public class OceanImportDetails
     public DateOnly? InspectionDate { get; set; }
 
     public string? CurrentStage { get; set; }
+
+    // FCL Customs Suggestions: Pending once the inspection-report stage is reached, then decided from the FCL tab.
+    public FclSuggestionStatus FclSuggestionStatus { get; set; } = FclSuggestionStatus.None;
+    public DateTime? FclSuggestedAtUtc { get; set; }
+    public DateTime? FclDecidedAtUtc { get; set; }
+    public string? FclDecidedByName { get; set; }
+    public Guid? FclOperationId { get; set; }
 }

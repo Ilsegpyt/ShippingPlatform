@@ -19,8 +19,22 @@ public class CustomsShipment
     public string? LatestUpdate { get; set; }
 
     public DateTime? ClosedAtUtc { get; set; }
+    public string? ClosedByUserId { get; set; }
+    public string? ClosedByName { get; set; }
+
+    // COST STATUS (closed Ocean Import): Sent first, then Received by a different user.
+    public DateTime? CostSentAtUtc { get; set; }
+    public string? CostSentByUserId { get; set; }
+    public string? CostSentByName { get; set; }
+    public DateTime? CostReceivedAtUtc { get; set; }
+    public string? CostReceivedByUserId { get; set; }
+    public string? CostReceivedByName { get; set; }
 
     public DateTime CreatedAtUtc { get; set; }
+
+    // Creator: Closed shipments are visible to report executives only when they created them.
+    public string? CreatedByUserId { get; set; }
+    public string? CreatedByName { get; set; }
 
     // Soft delete (Inactive archive). Status keeps its value (Open / Closed) from before deactivation.
     public bool IsDeleted { get; set; }

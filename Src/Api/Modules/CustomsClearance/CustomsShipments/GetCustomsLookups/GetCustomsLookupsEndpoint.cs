@@ -27,7 +27,19 @@ public static class GetCustomsLookupsEndpoint
         "Tank20",
         "Tank40"
     ];
-    private static readonly string[] ClearanceTypes = ["Certificate", "Bosla", "Import", "Transit"];
+    private static readonly string[] ClearanceTypes =
+    [
+        "Final",
+        "Transit",
+        "Drawback",
+        "Temporary",
+        "Personal",
+        "Exemptions",
+        "CustomsSuspense",
+        "RepairAndReturn",
+        "DisplayAndReturn"
+    ];
+    private static readonly string[] CertificationTypes = ["Certificate", "Bosla"];
 
     public static void Map(IEndpointRouteBuilder app)
     {
@@ -69,7 +81,8 @@ public static class GetCustomsLookupsEndpoint
                         })
                         .OrderBy(x => x.name),
                     containerTypes = ContainerTypes,
-                    clearanceTypes = ClearanceTypes
+                    clearanceTypes = ClearanceTypes,
+                    certificationTypes = CertificationTypes
                 });
             }).RequirePermission(PermissionCatalog.CustomsShipmentsView);
     }

@@ -22,5 +22,7 @@ public sealed class RoleRepository : IRoleRepository
     public void Add(Role role) => _db.BusinessRoles.Add(role);
 
     public void Update(Role role) => _db.BusinessRoles.Update(role);
+
+    public void Remove(Role role) => _db.BusinessRoles.Remove(role);
 }
 

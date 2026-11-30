@@ -11,6 +11,17 @@ namespace Identity.Infrastructure.Seeding;
 
 public sealed class IdentitySeeder
 {
+    // Customs Clearance roles: three report-scoped executives + one supervisor over all reports.
+    private const string LegacyCustomsExecutiveRole = "Customs Clearance Operation Executive";
+    private const string ImportCustomsExecutiveRole = "Import Customs Clearance Operation Executive";
+    private const string ImportCustomsExecutiveDescription = "Customs clearance data entry and shipment processing for Ocean Import";
+    private const string ExportCustomsExecutiveRole = "Export Customs Clearance Operation Executive";
+    private const string ExportCustomsExecutiveDescription = "Customs clearance data entry and shipment processing for Ocean Export";
+    private const string DomesticCustomsExecutiveRole = "Domestic Customs Clearance Operation Executive";
+    private const string DomesticCustomsExecutiveDescription = "Customs clearance data entry and shipment processing for Domestic";
+    private const string SupervisorCustomsRole = "Supervisor Customs Clearance Operation";
+    private const string SupervisorCustomsDescription = "Manage customs clearance operations across all reports";
+
     private static readonly (string Name, string Description)[] BaselineRoles =
     {
         ("Super Admin", "Full system access with all permissions"),
@@ -20,8 +31,10 @@ public sealed class IdentitySeeder
         ("Supervisor Maritime Transportation", "Manage maritime transport operations, dashboards, reopen shipments and reports"),
         ("FTL Operation Executive", "FTL operations data entry and trip processing"),
         ("Supervisor FTL Operation", "Manage FTL transport operations, dashboards, reopen shipments and reports"),
-        ("Customs Clearance Operation Executive", "Customs clearance operations data entry and shipment processing"),
-        ("Supervisor Customs Clearance Operation", "Manage customs clearance operations, dashboards and reports"),
+        (ImportCustomsExecutiveRole, ImportCustomsExecutiveDescription),
+        (ExportCustomsExecutiveRole, ExportCustomsExecutiveDescription),
+        (DomesticCustomsExecutiveRole, DomesticCustomsExecutiveDescription),
+        (SupervisorCustomsRole, SupervisorCustomsDescription),
         ("Sales", "Manage leads, quotations, and customer inquiries"),
         ("Viewer", "Read-only access to view data"),
         ("Finance Manager", "Oversees Financial functions")
@@ -104,12 +117,22 @@ public sealed class IdentitySeeder
                     foreach (var permission in PermissionCatalog.SupervisorMaritimeTransportationPermissions)
                         role.GrantPermission(permission);
                 }
-                else if (name == "Customs Clearance Operation Executive")
+                else if (name == ImportCustomsExecutiveRole)
                 {
-                    foreach (var permission in PermissionCatalog.CustomsClearanceOperationExecutivePermissions)
+                    foreach (var permission in PermissionCatalog.ImportCustomsClearanceOperationExecutivePermissions)
                         role.GrantPermission(permission);
                 }
-                else if (name == "Supervisor Customs Clearance Operation")
+                else if (name == ExportCustomsExecutiveRole)
+                {
+                    foreach (var permission in PermissionCatalog.ExportCustomsClearanceOperationExecutivePermissions)
+                        role.GrantPermission(permission);
+                }
+                else if (name == DomesticCustomsExecutiveRole)
+                {
+                    foreach (var permission in PermissionCatalog.DomesticCustomsClearanceOperationExecutivePermissions)
+                        role.GrantPermission(permission);
+                }
+                else if (name == SupervisorCustomsRole)
                 {
                     foreach (var permission in PermissionCatalog.SupervisorCustomsClearanceOperationPermissions)
                         role.GrantPermission(permission);
@@ -304,17 +327,7 @@ public sealed class IdentitySeeder
             _roles.Update(supervisorMaritime);
         }
 
-        EnsureRoleWithPermissions(
-            existingRoles,
-            "Customs Clearance Operation Executive",
-            "Customs clearance operations data entry and shipment processing",
-            PermissionCatalog.CustomsClearanceOperationExecutivePermissions);
-
-        EnsureRoleWithPermissions(
-            existingRoles,
-            "Supervisor Customs Clearance Operation",
-            "Manage customs clearance operations, dashboards and reports",
-            PermissionCatalog.SupervisorCustomsClearanceOperationPermissions);
+        await SeedCustomsClearanceRolesAsync(existingRoles, ct);
 
         await _unitOfWork.SaveChangesAsync(ct);
 
@@ -399,7 +412,90 @@ public sealed class IdentitySeeder
             _seedOptions.SuperAdminEmail);
     }
 
-    private void EnsureRoleWithPermissions(
+    // ---------------------------------------------------------
+    // Customs Clearance roles
+    // ---------------------------------------------------------
+    // Seeds the 3 report-scoped executives + the supervisor, retires the legacy unscoped executive
+    // (its users move to the Import executive), and removes dashboard access from the supervisor.
+    private async Task SeedCustomsClearanceRolesAsync(
+        IReadOnlyCollection<Role> existingRoles,
+        CancellationToken ct)
+    {
+        var importExecutive = EnsureRoleWithPermissions(
+            existingRoles,
+            ImportCustomsExecutiveRole,
+            ImportCustomsExecutiveDescription,
+            PermissionCatalog.ImportCustomsClearanceOperationExecutivePermissions);
+
+        EnsureRoleWithPermissions(
+            existingRoles,
+            ExportCustomsExecutiveRole,
+            ExportCustomsExecutiveDescription,
+            PermissionCatalog.ExportCustomsClearanceOperationExecutivePermissions);
+
+        EnsureRoleWithPermissions(
+            existingRoles,
+            DomesticCustomsExecutiveRole,
+            DomesticCustomsExecutiveDescription,
+            PermissionCatalog.DomesticCustomsClearanceOperationExecutivePermissions);
+
+        var supervisor = EnsureRoleWithPermissions(
+            existingRoles,
+            SupervisorCustomsRole,
+            SupervisorCustomsDescription,
+            PermissionCatalog.SupervisorCustomsClearanceOperationPermissions);
+
+        // Temporary: no Platform Dashboard / Customs Dashboard for the supervisor.
+        foreach (var permission in PermissionCatalog.SupervisorCustomsClearanceOperationRevokedPermissions)
+        {
+            if (supervisor.HasPermission(permission))
+            {
+                _logger.LogInformation(
+                    "Revoking {Permission} from {RoleName}.", permission.Value, SupervisorCustomsRole);
+                supervisor.RevokePermission(permission);
+            }
+        }
+
+        // Retire the legacy unscoped executive: move its users to the Import executive, then delete it.
+        var legacyExecutive = existingRoles.FirstOrDefault(x => x.Name == LegacyCustomsExecutiveRole);
+
+        if (legacyExecutive is not null)
+        {
+            var legacyUsers = await _internalUsers.GetByRoleIdAsync(legacyExecutive.Id, ct);
+
+            foreach (var user in legacyUsers)
+            {
+                user.ChangeRole(importExecutive.Id);
+                _internalUsers.Update(user);
+            }
+
+            if (legacyUsers.Count > 0)
+            {
+                _logger.LogInformation(
+                    "Moved {Count} user(s) from '{Legacy}' to '{Target}'.",
+                    legacyUsers.Count, LegacyCustomsExecutiveRole, ImportCustomsExecutiveRole);
+
+                await _unitOfWork.SaveChangesAsync(ct);
+            }
+
+            // Delete the role only once no user is left on it.
+            var remainingUsers = await _internalUsers.GetByRoleIdAsync(legacyExecutive.Id, ct);
+
+            if (remainingUsers.Count == 0)
+            {
+                _logger.LogInformation("Deleting legacy role '{Legacy}'.", LegacyCustomsExecutiveRole);
+                _roles.Remove(legacyExecutive);
+            }
+            else
+            {
+                _logger.LogWarning(
+                    "Legacy role '{Legacy}' still has {Count} user(s); it was not deleted.",
+                    LegacyCustomsExecutiveRole, remainingUsers.Count);
+            }
+        }
+    }
+
+    private Role EnsureRoleWithPermissions(
         IReadOnlyCollection<Role> existingRoles,
         string roleName,
         string description,
@@ -416,7 +512,7 @@ public sealed class IdentitySeeder
                 role.GrantPermission(permission);
 
             _roles.Add(role);
-            return;
+            return role;
         }
 
         foreach (var permission in permissions)
@@ -426,5 +522,6 @@ public sealed class IdentitySeeder
         }
 
         _roles.Update(role);
+        return role;
     }
 }

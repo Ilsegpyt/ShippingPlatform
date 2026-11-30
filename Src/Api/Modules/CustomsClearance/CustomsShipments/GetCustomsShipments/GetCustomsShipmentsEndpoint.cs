@@ -23,6 +23,7 @@ public static class GetCustomsShipmentsEndpoint
                 [AsParameters] PaginationRequest pagination,
                 ISender sender,
                 IOptions<HttpJsonOptions> jsonOptions,
+                HttpContext http,
                 CancellationToken ct,
                 ReportType? reportType = null,
                 CustomsShipmentStatus status = CustomsShipmentStatus.Open,
@@ -38,11 +39,24 @@ public static class GetCustomsShipmentsEndpoint
             {
                 var options = jsonOptions.Value.SerializerOptions;
 
-                // Inactive (soft-deleted) archive: paged, newest deactivated first; reportType optional (all reports).
+                // A named report must be in the caller's scope.
+                if (reportType is { } requested &&
+                    await CustomsReportAccess.ForbidIfReportNotAllowedAsync(http, requested) is { } forbidden)
+                    return forbidden;
+
+                // Inactive (soft-deleted) archive: paged, newest deactivated first; reportType optional
+                // (all reports the caller may access).
                 if (isDeleted)
                 {
                     var inactive = await sender.Send(
-                        new GetInactiveCustomsShipmentsQuery(reportType, pagination, inactiveBy, dateType, dateFrom, dateTo),
+                        new GetInactiveCustomsShipmentsQuery(
+                            reportType,
+                            pagination,
+                            inactiveBy,
+                            dateType,
+                            dateFrom,
+                            dateTo,
+                            await CustomsReportAccess.GetReportFilterAsync(http)),
                         ct);
 
                     if (!inactive.IsSuccess)
@@ -71,7 +85,8 @@ public static class GetCustomsShipmentsEndpoint
                     alert,
                     rulesJson,
                     sortBy,
-                    sortDirection);
+                    sortDirection,
+                    await CustomsReportAccess.GetClosedCreatorFilterAsync(http, status, ct));
 
                 var result = await sender.Send(query, ct);
 

@@ -14,6 +14,7 @@ using Api.Modules.Operations.Fcl.AddContainerUpdate;
 using Api.Modules.Operations.Fcl.ApproveFclSuggestion;
 using Api.Modules.Operations.Fcl.CreateDriver;
 using Api.Modules.Operations.Fcl.CreateOperation;
+using Api.Modules.Operations.Fcl.CustomsSuggestions;
 using Api.Modules.Operations.Fcl.CreatePort;
 using Api.Modules.Operations.Fcl.CreatePortTerminal;
 using Api.Modules.Operations.Fcl.CreateTransporter;
@@ -142,6 +143,7 @@ public static class OperationsEndpoints
         GenerateFclSuggestionsEndpoint.Map(app);
         GetFclSuggestionsEndpoint.Map(app);
         ApproveFclSuggestionEndpoint.Map(app);
+        CustomsSuggestionsEndpoints.Map(app);
         UpdateExportEndpoint.Map(app);
         GetAllFclSuggestionsEndpoint.Map(app);
         GetAllFclApprovalsEndpoint.Map(app);

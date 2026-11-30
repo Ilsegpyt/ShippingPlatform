@@ -82,6 +82,8 @@ public class Operation : Entity<Guid>, IAggregateRoot, ISoftDeletable
         Source = OperationSource.Import;
     }
 
+    public void MarkAsCustomsClearance() => Source = OperationSource.CustomsClearance;
+
     public void MarkAsFcl()
     {
         if (OperationType != OperationType.Export)

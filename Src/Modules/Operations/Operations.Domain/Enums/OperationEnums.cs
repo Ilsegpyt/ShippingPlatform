@@ -71,6 +71,7 @@ public enum OperationSource
 {
     Form = 1,
     Import = 2,
-    Fcl = 3
+    Fcl = 3,
+    CustomsClearance = 4
 }
 

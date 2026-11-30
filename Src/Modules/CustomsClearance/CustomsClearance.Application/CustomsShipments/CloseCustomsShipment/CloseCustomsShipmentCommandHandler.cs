@@ -27,14 +27,16 @@ public sealed class CloseCustomsShipmentCommandHandler(
         if (shipment.Status == CustomsShipmentStatus.Closed)
             return Result.Failure("Customs shipment is already closed.");
 
+        // Ocean import closes only automatically (stage reaches port release).
+        if (shipment.ReportType == ReportType.OceanImport)
+            return Result.Failure(CustomsShipmentClosing.OceanImportManualCloseError);
+
         // Soft lock: cannot close a shipment another user is editing (the API answers 409 Conflict).
         var now = clock.GetUtcNow().UtcDateTime;
         if (CustomsShipmentLocks.IsLockedByOther(shipment, currentUser.UserId, now))
             return Result.Failure(CustomsShipmentLocks.ConflictError("close", shipment));
 
-        shipment.Status = CustomsShipmentStatus.Closed;
-        shipment.ClosedAtUtc = DateTime.UtcNow;
-        shipment.ReleaseLock();
+        await CustomsShipmentClosing.CloseAsync(shipment, currentUser, now, ct);
 
         await customsClearanceUnitOfWork.SaveChangesAsync(ct);
 

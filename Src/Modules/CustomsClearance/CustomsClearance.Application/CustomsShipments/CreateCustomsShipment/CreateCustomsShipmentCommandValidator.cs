@@ -59,6 +59,9 @@ public sealed class CreateCustomsShipmentCommandValidator
 
             When(x => x.OceanExportDetails is not null, () =>
             {
+                RuleFor(x => x.OceanExportDetails!.CertificationType)
+                    .IsInEnum();
+
                 RuleFor(x => x.OceanExportDetails!.ClearanceType)
                     .IsInEnum();
 

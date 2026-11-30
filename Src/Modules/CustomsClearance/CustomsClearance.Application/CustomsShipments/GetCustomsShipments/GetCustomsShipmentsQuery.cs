@@ -15,7 +15,8 @@ public sealed record GetCustomsShipmentsQuery(
     CustomsAlertFilter? Alert = null,
     string? RulesJson = null,     // [{ k, v, join: AND | OR | NOT }], keys = frontend field keys
     string? SortBy = null,        // field key; empty = default order
-    string? SortDirection = null) // asc | desc
+    string? SortDirection = null, // asc | desc
+    string? CreatedByUserId = null) // non-null: only shipments created by this user (executive Closed scope)
     : IRequest<Result<PagedResult<CustomsShipmentListItem>>>;
 
 // Alerts is null for shipments that carry no alerts (non Ocean Import, or Closed).

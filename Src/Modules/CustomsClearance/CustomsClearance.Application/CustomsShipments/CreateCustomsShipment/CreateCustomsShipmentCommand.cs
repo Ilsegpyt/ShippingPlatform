@@ -15,13 +15,14 @@ public sealed record CreateCustomsShipmentCommand(
     : IRequest<Result<Guid>>;
 
 public sealed record CreateOceanImportDetails(
-    OceanImportClearanceType ClearanceType,
+    CustomsClearanceType ClearanceType,
     string AcidNumber,
     string Mbl,
     DateOnly EtaDate);
 
 public sealed record CreateOceanExportDetails(
-    OceanExportClearanceType ClearanceType,
+    OceanExportCertificationType CertificationType,
+    CustomsClearanceType ClearanceType,
     string Pol,
     string Pod,
     string BookingNumber,

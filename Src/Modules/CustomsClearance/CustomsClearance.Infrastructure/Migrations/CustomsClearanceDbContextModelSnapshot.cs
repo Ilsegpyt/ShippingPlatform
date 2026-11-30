@@ -53,9 +53,154 @@ namespace CustomsClearance.Infrastructure.Migrations
                         });
                 });
 
+            modelBuilder.Entity("CustomsClearance.Domain.Entities.CustomsFinanceApprovalBatch", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("ApprovedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("ApprovedByName")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<string>("ApprovedByUserId")
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)");
+
+                    b.Property<string>("ExtraTotalsJson")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<string>("Note")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<string>("ReferenceNumber")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("nvarchar(40)");
+
+                    b.Property<int>("ShipmentCount")
+                        .HasColumnType("int");
+
+                    b.Property<decimal?>("TotalEgp")
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<decimal?>("TotalEur")
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<decimal?>("TotalUsd")
+                        .HasColumnType("decimal(18,2)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ReferenceNumber")
+                        .IsUnique()
+                        .HasDatabaseName("UX_CustomsFinanceApprovalBatches_ReferenceNumber");
+
+                    b.HasIndex("Kind", "ApprovedAtUtc")
+                        .HasDatabaseName("IX_CustomsFinanceApprovalBatches_Kind_ApprovedAtUtc");
+
+                    b.ToTable("CustomsFinanceApprovalBatches", "customs", t =>
+                        {
+                            t.HasCheckConstraint("CK_CustomsFinanceApprovalBatches_Kind", "[Kind] IN ('Arrival', 'Release')");
+                        });
+                });
+
+            modelBuilder.Entity("CustomsClearance.Domain.Entities.CustomsFinanceApprovalBatchItem", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("BatchId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("ClientId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<decimal?>("Egp")
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<decimal?>("Eur")
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<string>("ExtraAmountsJson")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("ItemName")
+                        .HasMaxLength(150)
+                        .HasColumnType("nvarchar(150)");
+
+                    b.Property<string>("Mbl")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("nvarchar(120)");
+
+                    b.Property<DateOnly?>("ReferenceDate")
+                        .HasColumnType("date");
+
+                    b.Property<Guid>("ShipmentId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("ShipmentNumber")
+                        .HasMaxLength(120)
+                        .HasColumnType("nvarchar(120)");
+
+                    b.Property<string>("ShippingLine")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<decimal?>("Usd")
+                        .HasColumnType("decimal(18,2)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("BatchId");
+
+                    b.HasIndex("ShipmentId")
+                        .HasDatabaseName("IX_CustomsFinanceApprovalBatchItems_ShipmentId");
+
+                    b.ToTable("CustomsFinanceApprovalBatchItems", "customs");
+                });
+
+            modelBuilder.Entity("CustomsClearance.Domain.Entities.CustomsFinanceExtraAmount", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<decimal>("Amount")
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<string>("CurrencyCode")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("nvarchar(10)");
+
+                    b.Property<Guid>("FinanceRequestId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("FinanceRequestId", "CurrencyCode")
+                        .IsUnique()
+                        .HasDatabaseName("UX_CustomsFinanceExtraAmounts_FinanceRequestId_CurrencyCode");
+
+                    b.ToTable("CustomsFinanceExtraAmounts", "customs", t =>
+                        {
+                            t.HasCheckConstraint("CK_CustomsFinanceExtraAmounts_Amount", "[Amount] >= 0");
+                        });
+                });
+
             modelBuilder.Entity("CustomsClearance.Domain.Entities.CustomsFinanceRequest", b =>
                 {
-                    b.Property<Guid>("ShipmentId")
+                    b.Property<Guid>("Id")
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<DateTime?>("ApprovedAtUtc")
@@ -74,9 +219,21 @@ namespace CustomsClearance.Infrastructure.Migrations
                     b.Property<decimal?>("Eur")
                         .HasColumnType("decimal(18,2)");
 
+                    b.Property<string>("ItemName")
+                        .HasMaxLength(150)
+                        .HasColumnType("nvarchar(150)");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
                     b.Property<string>("Note")
                         .HasMaxLength(500)
                         .HasColumnType("nvarchar(500)");
+
+                    b.Property<Guid>("ShipmentId")
+                        .HasColumnType("uniqueidentifier");
 
                     b.Property<string>("Status")
                         .IsRequired()
@@ -94,10 +251,14 @@ namespace CustomsClearance.Infrastructure.Migrations
                     b.Property<decimal?>("Usd")
                         .HasColumnType("decimal(18,2)");
 
-                    b.HasKey("ShipmentId");
+                    b.HasKey("Id");
 
-                    b.HasIndex("Status", "DeferredUntilDate")
-                        .HasDatabaseName("IX_CustomsFinanceRequests_Status_DeferredUntilDate");
+                    b.HasIndex("ShipmentId", "Kind")
+                        .IsUnique()
+                        .HasDatabaseName("UX_CustomsFinanceRequests_ShipmentId_Kind");
+
+                    b.HasIndex("Kind", "Status", "DeferredUntilDate")
+                        .HasDatabaseName("IX_CustomsFinanceRequests_Kind_Status_DeferredUntilDate");
 
                     b.ToTable("CustomsFinanceRequests", "customs", t =>
                         {
@@ -107,7 +268,9 @@ namespace CustomsClearance.Infrastructure.Migrations
 
                             t.HasCheckConstraint("CK_CustomsFinanceRequests_Eur", "[Eur] IS NULL OR [Eur] >= 0");
 
-                            t.HasCheckConstraint("CK_CustomsFinanceRequests_Status", "[Status] IN ('Pending', 'Approved', 'Deferred', 'OnHold', 'Draft')");
+                            t.HasCheckConstraint("CK_CustomsFinanceRequests_Kind", "[Kind] IN ('Arrival', 'Release')");
+
+                            t.HasCheckConstraint("CK_CustomsFinanceRequests_Status", "[Status] IN ('Pending', 'Approved', 'Deferred', 'OnHold', 'Draft', 'Disbursed')");
 
                             t.HasCheckConstraint("CK_CustomsFinanceRequests_Usd", "[Usd] IS NULL OR [Usd] >= 0");
                         });
@@ -129,8 +292,46 @@ namespace CustomsClearance.Infrastructure.Migrations
                     b.Property<DateTime?>("ClosedAtUtc")
                         .HasColumnType("datetime2");
 
+                    b.Property<string>("ClosedByName")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<string>("ClosedByUserId")
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)");
+
+                    b.Property<DateTime?>("CostReceivedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("CostReceivedByName")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<string>("CostReceivedByUserId")
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)");
+
+                    b.Property<DateTime?>("CostSentAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("CostSentByName")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<string>("CostSentByUserId")
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)");
+
                     b.Property<DateTime>("CreatedAtUtc")
                         .HasColumnType("datetime2");
+
+                    b.Property<string>("CreatedByName")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<string>("CreatedByUserId")
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)");
 
                     b.Property<DateTime?>("DeletedAtUtc")
                         .HasColumnType("datetime2");
@@ -196,6 +397,9 @@ namespace CustomsClearance.Infrastructure.Migrations
 
                     b.HasIndex("IsDeleted", "ReportType", "Status")
                         .HasDatabaseName("IX_CustomsShipments_IsDeleted_ReportType_Status");
+
+                    b.HasIndex("IsDeleted", "ReportType", "Status", "CreatedByUserId")
+                        .HasDatabaseName("IX_CustomsShipments_IsDeleted_ReportType_Status_CreatedByUserId");
 
                     b.ToTable("CustomsShipments", "customs", t =>
                         {
@@ -279,10 +483,15 @@ namespace CustomsClearance.Infrastructure.Migrations
                     b.Property<DateOnly?>("CertificateDate")
                         .HasColumnType("date");
 
-                    b.Property<string>("ClearanceType")
+                    b.Property<string>("CertificationType")
                         .IsRequired()
                         .HasMaxLength(20)
                         .HasColumnType("nvarchar(20)");
+
+                    b.Property<string>("ClearanceType")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("nvarchar(40)");
 
                     b.Property<string>("CommercialInvoiceNumber")
                         .IsRequired()
@@ -334,11 +543,13 @@ namespace CustomsClearance.Infrastructure.Migrations
 
                     b.ToTable("OceanExportDetails", "customs", t =>
                         {
-                            t.HasCheckConstraint("CK_OceanExportDetails_ClearanceType", "[ClearanceType] IN ('Certificate', 'Bosla')");
+                            t.HasCheckConstraint("CK_OceanExportDetails_CertificationType", "[CertificationType] IN ('Certificate', 'Bosla')");
+
+                            t.HasCheckConstraint("CK_OceanExportDetails_ClearanceType", "[ClearanceType] IN ('Final', 'Transit', 'Drawback', 'Temporary', 'Personal', 'Exemptions', 'CustomsSuspense', 'RepairAndReturn', 'DisplayAndReturn')");
 
                             t.HasCheckConstraint("CK_OceanExportDetails_ContainerType", "[ContainerType] IS NULL OR [ContainerType] IN ('DryStandard20', 'DryStandard40', 'DryHigh40', 'DryHigh45', 'ReeferStandard20', 'ReeferHigh40', 'OpenTop20', 'OpenTop40', 'OpenTopHigh40', 'FlatStandard40', 'FlatHigh40', 'Flat20', 'Tank20', 'Tank40', '20', '40', '40 HC', '45 HC')");
 
-                            t.HasCheckConstraint("CK_OceanExportDetails_CustomsArea", "[ClearanceType] = 'Bosla' OR ([ClearanceType] = 'Certificate' AND ([CustomsArea] IS NULL OR [CustomsArea] = ''))");
+                            t.HasCheckConstraint("CK_OceanExportDetails_CustomsArea", "[CertificationType] = 'Bosla' OR ([CertificationType] = 'Certificate' AND ([CustomsArea] IS NULL OR [CustomsArea] = ''))");
 
                             t.HasCheckConstraint("CK_OceanExportDetails_NumberOfContainers", "[NumberOfContainers] BETWEEN 1 AND 10000");
                         });
@@ -358,8 +569,8 @@ namespace CustomsClearance.Infrastructure.Migrations
 
                     b.Property<string>("ClearanceType")
                         .IsRequired()
-                        .HasMaxLength(20)
-                        .HasColumnType("nvarchar(20)");
+                        .HasMaxLength(40)
+                        .HasColumnType("nvarchar(40)");
 
                     b.Property<string>("Commodity")
                         .HasMaxLength(500)
@@ -385,6 +596,26 @@ namespace CustomsClearance.Infrastructure.Migrations
 
                     b.Property<DateOnly>("EtaDate")
                         .HasColumnType("date");
+
+                    b.Property<DateTime?>("FclDecidedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("FclDecidedByName")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<Guid?>("FclOperationId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime?>("FclSuggestedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("FclSuggestionStatus")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)")
+                        .HasDefaultValue("None");
 
                     b.Property<int?>("FreeTime")
                         .HasColumnType("int");
@@ -431,6 +662,9 @@ namespace CustomsClearance.Infrastructure.Migrations
                         .HasDatabaseName("UX_OceanImportDetails_AcidNumber")
                         .HasFilter("[AcidNumber] IS NOT NULL AND [AcidNumber] <> ''");
 
+                    b.HasIndex("FclSuggestionStatus")
+                        .HasDatabaseName("IX_OceanImportDetails_FclSuggestionStatus");
+
                     b.HasIndex("Hbl")
                         .IsUnique()
                         .HasDatabaseName("UX_OceanImportDetails_Hbl")
@@ -445,9 +679,11 @@ namespace CustomsClearance.Infrastructure.Migrations
                         {
                             t.HasCheckConstraint("CK_OceanImportDetails_AcidNumber", "[AcidNumber] IS NULL OR (LEN([AcidNumber]) = 19 AND [AcidNumber] NOT LIKE '%[^0-9]%')");
 
-                            t.HasCheckConstraint("CK_OceanImportDetails_ClearanceType", "[ClearanceType] IN ('Import', 'Transit')");
+                            t.HasCheckConstraint("CK_OceanImportDetails_ClearanceType", "[ClearanceType] IN ('Final', 'Transit', 'Drawback', 'Temporary', 'Personal', 'Exemptions', 'CustomsSuspense', 'RepairAndReturn', 'DisplayAndReturn')");
 
                             t.HasCheckConstraint("CK_OceanImportDetails_ContainerType", "[ContainerType] IS NULL OR [ContainerType] IN ('DryStandard20', 'DryStandard40', 'DryHigh40', 'DryHigh45', 'ReeferStandard20', 'ReeferHigh40', 'OpenTop20', 'OpenTop40', 'OpenTopHigh40', 'FlatStandard40', 'FlatHigh40', 'Flat20', 'Tank20', 'Tank40', '20', '40', '40 HC', '45 HC')");
+
+                            t.HasCheckConstraint("CK_OceanImportDetails_FclSuggestionStatus", "[FclSuggestionStatus] IN ('None', 'Pending', 'Approved', 'Dismissed')");
 
                             t.HasCheckConstraint("CK_OceanImportDetails_FreeTime", "[FreeTime] IS NULL OR [FreeTime] >= 0");
 
@@ -466,11 +702,29 @@ namespace CustomsClearance.Infrastructure.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("CustomsClearance.Domain.Entities.CustomsFinanceApprovalBatchItem", b =>
+                {
+                    b.HasOne("CustomsClearance.Domain.Entities.CustomsFinanceApprovalBatch", null)
+                        .WithMany("Items")
+                        .HasForeignKey("BatchId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("CustomsClearance.Domain.Entities.CustomsFinanceExtraAmount", b =>
+                {
+                    b.HasOne("CustomsClearance.Domain.Entities.CustomsFinanceRequest", null)
+                        .WithMany("ExtraAmounts")
+                        .HasForeignKey("FinanceRequestId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("CustomsClearance.Domain.Entities.CustomsFinanceRequest", b =>
                 {
                     b.HasOne("CustomsClearance.Domain.Entities.CustomsShipment", null)
-                        .WithOne()
-                        .HasForeignKey("CustomsClearance.Domain.Entities.CustomsFinanceRequest", "ShipmentId")
+                        .WithMany()
+                        .HasForeignKey("ShipmentId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });
@@ -509,6 +763,16 @@ namespace CustomsClearance.Infrastructure.Migrations
                         .HasForeignKey("CustomsClearance.Domain.Entities.OceanImportDetails", "ShipmentId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("CustomsClearance.Domain.Entities.CustomsFinanceApprovalBatch", b =>
+                {
+                    b.Navigation("Items");
+                });
+
+            modelBuilder.Entity("CustomsClearance.Domain.Entities.CustomsFinanceRequest", b =>
+                {
+                    b.Navigation("ExtraAmounts");
                 });
 
             modelBuilder.Entity("CustomsClearance.Domain.Entities.CustomsShipment", b =>

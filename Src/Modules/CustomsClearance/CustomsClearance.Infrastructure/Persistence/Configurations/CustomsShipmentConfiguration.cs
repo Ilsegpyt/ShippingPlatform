@@ -45,8 +45,37 @@ public class CustomsShipmentConfiguration
 
         builder.Property(x => x.ClosedAtUtc);
 
+        builder.Property(x => x.ClosedByUserId)
+            .HasMaxLength(128);
+
+        builder.Property(x => x.ClosedByName)
+            .HasMaxLength(200);
+
+        // COST STATUS (closed Ocean Import)
+        builder.Property(x => x.CostSentAtUtc);
+
+        builder.Property(x => x.CostSentByUserId)
+            .HasMaxLength(128);
+
+        builder.Property(x => x.CostSentByName)
+            .HasMaxLength(200);
+
+        builder.Property(x => x.CostReceivedAtUtc);
+
+        builder.Property(x => x.CostReceivedByUserId)
+            .HasMaxLength(128);
+
+        builder.Property(x => x.CostReceivedByName)
+            .HasMaxLength(200);
+
         builder.Property(x => x.CreatedAtUtc)
             .IsRequired();
+
+        builder.Property(x => x.CreatedByUserId)
+            .HasMaxLength(128);
+
+        builder.Property(x => x.CreatedByName)
+            .HasMaxLength(200);
 
         // Soft delete (Inactive archive)
         builder.Property(x => x.IsDeleted)
@@ -86,6 +115,10 @@ public class CustomsShipmentConfiguration
         // Active tables (Open / Closed per report).
         builder.HasIndex(x => new { x.IsDeleted, x.ReportType, x.Status })
             .HasDatabaseName("IX_CustomsShipments_IsDeleted_ReportType_Status");
+
+        // Closed table of a report executive (own shipments only).
+        builder.HasIndex(x => new { x.IsDeleted, x.ReportType, x.Status, x.CreatedByUserId })
+            .HasDatabaseName("IX_CustomsShipments_IsDeleted_ReportType_Status_CreatedByUserId");
 
         // Inactive archive, newest deactivated first; filtered so it never grows with active rows.
         builder.HasIndex(x => new { x.IsDeleted, x.ReportType, x.DeletedAtUtc })

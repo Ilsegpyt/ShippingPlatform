@@ -1,4 +1,5 @@
 using CustomsClearance.Application.CustomsShipments.Alerts;
+using CustomsClearance.Domain.Enums;
 using Identity.Domain.ValueObjects;
 using Identity.Infrastructure.Authorization;
 using MediatR;
@@ -11,8 +12,12 @@ public static class GetCustomsAlertsSummaryEndpoint
     {
         app.MapGet(
             "/api/customs-clearance/alerts/summary",
-            async (ISender sender, CancellationToken ct) =>
+            async (ISender sender, HttpContext http, TimeProvider clock, CancellationToken ct) =>
             {
+                // Alerts are Ocean Import only: callers without that scope get zero counts.
+                if (!await CustomsReportAccess.CanAccessAsync(http, ReportType.OceanImport))
+                    return Results.Ok(new CustomsAlertsSummary(CustomsAlerts.CairoToday(clock), 0, 0, 0, 0, 0, 0));
+
                 var result = await sender.Send(new GetCustomsAlertsSummaryQuery(), ct);
 
                 return result.IsSuccess

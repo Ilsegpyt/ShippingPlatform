@@ -13,13 +13,22 @@ public enum CustomsShipmentStatus
     Closed = 2
 }
 
-public enum OceanImportClearanceType
+// Customs clearance regime, shared by Ocean Import and Ocean Export.
+public enum CustomsClearanceType
 {
-    Import = 1,
-    Transit = 2
+    Final = 1,
+    Transit = 2,
+    Drawback = 3,
+    Temporary = 4,
+    Personal = 5,
+    Exemptions = 6,
+    CustomsSuspense = 7,
+    RepairAndReturn = 8,
+    DisplayAndReturn = 9
 }
 
-public enum OceanExportClearanceType
+// Ocean Export certification route; CustomsArea applies only to Bosla.
+public enum OceanExportCertificationType
 {
     Certificate = 1,
     Bosla = 2
@@ -41,6 +50,34 @@ public static class OceanImportTrack
     public static bool AllowsInspection(string? track) => track is Red or GreenImports;
 }
 
+// Ocean import current stage that closes the shipment automatically (manual close is disabled for Ocean import).
+public static class OceanImportStage
+{
+    public const string PortReleasePending =
+        "Storage charges have been paid, and the shipment is currently pending port release";
+
+    public static bool ClosesShipment(string? stage) =>
+        stage is not null &&
+        string.Equals(stage.Trim(), PortReleasePending, StringComparison.OrdinalIgnoreCase);
+
+    // Reaching this stage suggests the shipment to FCL (Customs Suggestions tab), once only.
+    public const string InspectionReportPending =
+        "Inspection has been completed, and we are waiting for the inspection report to be Approved";
+
+    public static bool SuggestsFcl(string? stage) =>
+        stage is not null &&
+        string.Equals(stage.Trim(), InspectionReportPending, StringComparison.OrdinalIgnoreCase);
+}
+
+// FCL suggestion lifecycle of an Ocean Import shipment: None -> Pending -> Approved | Dismissed (never re-opened).
+public enum FclSuggestionStatus
+{
+    None = 0,
+    Pending = 1,
+    Approved = 2,
+    Dismissed = 3
+}
+
 // Customs Finance decision for an Open Ocean Import shipment (no row = never decided).
 // Pending is set by Restore; Deferred returns to the request list on DeferredUntilDate.
 public enum CustomsFinanceStatus
@@ -49,5 +86,30 @@ public enum CustomsFinanceStatus
     Approved = 2,
     Deferred = 3,
     OnHold = 4,
-    Draft = 5 // amounts saved from Forecast before any finance decision; treated like "no decision"
+    Draft = 5, // amounts saved from Forecast before any finance decision; treated like "no decision"
+    Disbursed = 6 // confirmed from Approved Requests (Screen 3) into an approval batch (History, Screen 4)
+}
+
+// Which finance request of a shipment: Arrival (DTHC, driven by ETA) or Release (customs release, driven by ATA + stage).
+public enum CustomsFinanceKind
+{
+    Arrival = 1,
+    Release = 2
+}
+
+// Ocean Import current stages that qualify a shipment for the Release finance forecast (trimmed match).
+public static class CustomsReleaseStage
+{
+    public const string PricingCompleted =
+        "Customs Pricing has been completed, and customs duties are pending approval.";
+
+    public static readonly string[] Qualifying =
+    [
+        OceanImportStage.InspectionReportPending,
+        "Under Customs Pricing Procedures",
+        PricingCompleted,
+        "Awaiting Client's Confirmation of Customs Duties",
+        "The Duties have been Paid & Waiting for Release the Cargo",
+        OceanImportStage.PortReleasePending,
+    ];
 }

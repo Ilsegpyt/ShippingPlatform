@@ -4,7 +4,7 @@ using MediatR;
 namespace CustomsClearance.Application.CustomsShipments.UpdateCustomsShipment;
 
 // Table-editable fields only. Create-form fields (ClientId, ReportType, ClearanceType,
-// AcidNumber, Mbl, Pol, Pod (export), BookingNumber, CommercialInvoiceNumber,
+// CertificationType (export), AcidNumber, Mbl, Pol, Pod (export), BookingNumber, CommercialInvoiceNumber,
 // NumberOfContainers (export), NumberOfPieces) are not here, so they cannot change.
 // Exception: OceanImport EtaDate stays editable.
 // Exactly one details payload, matching the shipment's ReportType, may be sent.

@@ -19,13 +19,14 @@ public sealed class GetCustomsAlertsSummaryQueryHandler(
         CancellationToken ct)
     {
         var today = CustomsAlerts.CairoToday(clock);
+        var doIds = customsShipmentRepository.ArrivalBatchShipmentIds(CustomsAlerts.DoCutoffUtc(clock));
 
         // Sequential: one DbContext per request does not allow parallel queries.
         Task<int> Count(CustomsAlertFilter filter) =>
             customsShipmentRepository.CountAsync(
                 ReportType.OceanImport,
                 CustomsShipmentStatus.Open,
-                CustomsAlerts.Predicate(filter, today),
+                CustomsAlerts.Predicate(filter, today, doIds),
                 ct);
 
         var summary = new CustomsAlertsSummary(
@@ -34,6 +35,7 @@ public sealed class GetCustomsAlertsSummaryQueryHandler(
             EtaOverdue: await Count(CustomsAlertFilter.EtaOverdue),
             FreeTimeSoon: await Count(CustomsAlertFilter.FreeTimeSoon),
             FreeTimeExpired: await Count(CustomsAlertFilter.FreeTimeExpired),
+            DoOverdue: await Count(CustomsAlertFilter.DoOverdue),
             Total: await Count(CustomsAlertFilter.Any));
 
         return Result.Success(summary);

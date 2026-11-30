@@ -71,6 +71,26 @@ public sealed class FtlTripDtoValidator : AbstractValidator<FtlTripDto>
             })
             .WithMessage("Destination cannot exceed 200 characters.");
 
+        // Full address is optional; when provided it must fit nvarchar(500).
+        // No character restriction: Arabic/English letters, digits and punctuation are all valid.
+        RuleFor(x => x.Fields)
+            .Must(fields =>
+            {
+                if (fields == null) return true;
+                if (fields.TryGetValue("fullAddress", out var fullAddress) && !string.IsNullOrWhiteSpace(fullAddress)
+                    && fullAddress.Trim().Length > 500)
+                {
+                    return false;
+                }
+                if (fields.TryGetValue("address", out var address) && !string.IsNullOrWhiteSpace(address)
+                    && address.Trim().Length > 500)
+                {
+                    return false;
+                }
+                return true;
+            })
+            .WithMessage("Full address cannot exceed 500 characters.");
+
         RuleFor(x => x.Fields)
             .Must(fields =>
             {

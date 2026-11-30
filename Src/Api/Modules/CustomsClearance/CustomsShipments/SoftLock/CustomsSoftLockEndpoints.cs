@@ -13,8 +13,11 @@ public static class CustomsSoftLockEndpoints
         // Acquire or renew (heartbeat). 409 { error, lockedByName } while another user holds it.
         app.MapPost(
             "/api/customs-clearance/shipments/{id:guid}/lock",
-            async (Guid id, ISender sender, CancellationToken ct) =>
+            async (Guid id, ISender sender, HttpContext http, CancellationToken ct) =>
             {
+                if (await CustomsReportAccess.ForbidIfShipmentNotAllowedAsync(http, sender, id, ct) is { } forbidden)
+                    return forbidden;
+
                 var result = await sender.Send(new LockCustomsShipmentCommand(id), ct);
 
                 if (result.IsSuccess)
@@ -28,8 +31,11 @@ public static class CustomsSoftLockEndpoints
         // Release: own lock or an expired one; force = true releases any lock (also sent by the tab-close beacon with false).
         app.MapPost(
             "/api/customs-clearance/shipments/{id:guid}/unlock",
-            async (Guid id, UnlockCustomsShipmentRequest? request, ISender sender, CancellationToken ct) =>
+            async (Guid id, UnlockCustomsShipmentRequest? request, ISender sender, HttpContext http, CancellationToken ct) =>
             {
+                if (await CustomsReportAccess.ForbidIfShipmentNotAllowedAsync(http, sender, id, ct) is { } forbidden)
+                    return forbidden;
+
                 var result = await sender.Send(new UnlockCustomsShipmentCommand(id, request?.Force ?? false), ct);
 
                 return result.IsSuccess
@@ -40,8 +46,11 @@ public static class CustomsSoftLockEndpoints
         // Seize another user's lock (managers: customsclearance.shipments.takeover).
         app.MapPost(
             "/api/customs-clearance/shipments/{id:guid}/take-over",
-            async (Guid id, ISender sender, CancellationToken ct) =>
+            async (Guid id, ISender sender, HttpContext http, CancellationToken ct) =>
             {
+                if (await CustomsReportAccess.ForbidIfShipmentNotAllowedAsync(http, sender, id, ct) is { } forbidden)
+                    return forbidden;
+
                 var result = await sender.Send(new TakeOverCustomsShipmentCommand(id), ct);
 
                 return result.IsSuccess

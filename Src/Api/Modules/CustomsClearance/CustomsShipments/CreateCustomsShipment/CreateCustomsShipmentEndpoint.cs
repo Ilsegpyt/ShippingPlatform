@@ -15,8 +15,12 @@ public static class CreateCustomsShipmentEndpoint
             async (
                 CreateCustomsShipmentRequest request,
                 ISender sender,
+                HttpContext http,
                 CancellationToken ct) =>
             {
+                if (await CustomsReportAccess.ForbidIfReportNotAllowedAsync(http, request.ReportType) is { } forbidden)
+                    return forbidden;
+
                 var command = new CreateCustomsShipmentCommand(
                     request.ReportType,
                     request.ClientId,

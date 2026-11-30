@@ -410,8 +410,8 @@ namespace Operations.Infrastructure.Migrations
                     b.Property<string>("Source")
                         .IsRequired()
                         .ValueGeneratedOnAdd()
-                        .HasMaxLength(8)
-                        .HasColumnType("nvarchar(8)")
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)")
                         .HasDefaultValue("form");
 
                     b.Property<string>("Status")
@@ -438,7 +438,7 @@ namespace Operations.Infrastructure.Migrations
 
                     b.ToTable("Operations", null, t =>
                         {
-                            t.HasCheckConstraint("CK_Operations_Source", "[Source] IN ('form', 'import', 'fcl')");
+                            t.HasCheckConstraint("CK_Operations_Source", "[Source] IN ('form', 'import', 'fcl', 'customsclearance')");
                         });
                 });
 

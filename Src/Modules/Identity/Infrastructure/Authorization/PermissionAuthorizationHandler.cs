@@ -32,49 +32,67 @@ public sealed class PermissionAuthorizationHandler
         _cache = cache;
     }
 
+    /// <summary>
+    /// Handles PermissionRequirement (through the base class) and AnyPermissionRequirement
+    /// (succeeds when the user holds at least one of its permissions).
+    /// </summary>
+    public override async Task HandleAsync(AuthorizationHandlerContext context)
+    {
+        await base.HandleAsync(context);
+
+        foreach (var requirement in context.PendingRequirements.OfType<AnyPermissionRequirement>().ToList())
+        {
+            foreach (var permission in requirement.Permissions)
+            {
+                if (await HasPermissionAsync(context.User, permission))
+                {
+                    context.Succeed(requirement);
+                    break;
+                }
+            }
+        }
+    }
+
     protected override async Task HandleRequirementAsync(
         AuthorizationHandlerContext context,
         PermissionRequirement requirement)
     {
-        var userIdClaim =
-            context.User.FindFirstValue(ClaimTypes.NameIdentifier)
-            ?? context.User.FindFirstValue("sub");
+        if (await HasPermissionAsync(context.User, requirement.Permission))
+            context.Succeed(requirement);
+    }
 
-        var tokenType = context.User.FindFirstValue("token_type");
+    private async Task<bool> HasPermissionAsync(
+        ClaimsPrincipal user,
+        PermissionKey permission)
+    {
+        var userIdClaim =
+            user.FindFirstValue(ClaimTypes.NameIdentifier)
+            ?? user.FindFirstValue("sub");
+
+        var tokenType = user.FindFirstValue("token_type");
 
         if (userIdClaim is null ||
             !Guid.TryParse(userIdClaim, out var userId))
         {
-            return;
+            return false;
         }
 
-        var granted = tokenType switch
+        return tokenType switch
         {
             // Customer owner permissions.
-            "customer" => await HasCustomerPermissionAsync(
-                userId,
-                requirement.Permission),
+            "customer" => await HasCustomerPermissionAsync(userId, permission),
 
             // Impersonation permissions.
-            "impersonation" => await HasImpersonationPermissionAsync(
-                context.User,
-                requirement.Permission),
+            "impersonation" => await HasImpersonationPermissionAsync(user, permission),
 
             // SubAccount permissions.
-            "subaccount" => await HasSubAccountPermissionAsync(
-                userId,
-                requirement.Permission),
+            "subaccount" => await HasSubAccountPermissionAsync(userId, permission),
 
             // Internal staff permissions through their role.
-            "internal" => await HasInternalPermissionAsync(
-                userId,
-                requirement.Permission),
+            "internal" => await HasInternalPermissionAsync(userId, permission),
 
             _ => false
         };
-
-        if (granted)
-            context.Succeed(requirement);
     }
 
     /// <summary>

@@ -18,6 +18,9 @@ public class CustomsClearanceDbContext : DbContext, ICustomsClearanceUnitOfWork
     public DbSet<CustomsContainer> CustomsContainers => Set<CustomsContainer>();
     public DbSet<CustomsUpdateLog> CustomsUpdateLogs => Set<CustomsUpdateLog>();
     public DbSet<CustomsFinanceRequest> CustomsFinanceRequests => Set<CustomsFinanceRequest>();
+    public DbSet<CustomsFinanceExtraAmount> CustomsFinanceExtraAmounts => Set<CustomsFinanceExtraAmount>();
+    public DbSet<CustomsFinanceApprovalBatch> CustomsFinanceApprovalBatches => Set<CustomsFinanceApprovalBatch>();
+    public DbSet<CustomsFinanceApprovalBatchItem> CustomsFinanceApprovalBatchItems => Set<CustomsFinanceApprovalBatchItem>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

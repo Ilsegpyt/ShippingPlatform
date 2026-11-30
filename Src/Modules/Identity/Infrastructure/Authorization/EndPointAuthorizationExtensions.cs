@@ -32,4 +32,23 @@ public static class EndpointAuthorizationExtensions
 
         return builder;
     }
+
+    /// <summary>
+    /// Like RequirePermission, but the endpoint succeeds when the user holds ANY of the listed permissions, e.g.:
+    /// app.MapGet(...).RequireAnyPermission(PermissionCatalog.OperationsCreate, PermissionCatalog.OperationsDestinationsManage);
+    /// </summary>
+    public static TBuilder RequireAnyPermission<TBuilder>(
+        this TBuilder builder,
+        params PermissionKey[] permissions)
+        where TBuilder : IEndpointConventionBuilder
+    {
+        builder.RequireAuthorization(policy =>
+        {
+            policy.RequireAuthenticatedUser();
+            policy.Requirements.Add(
+                new AnyPermissionRequirement(permissions));
+        });
+
+        return builder;
+    }
 }
