@@ -315,6 +315,7 @@ public class Operation : Entity<Guid>, IAggregateRoot, ISoftDeletable
         DeletedByUserId = deletedByUserId;
         DeletedByName = string.IsNullOrWhiteSpace(deletedByName) ? "System" : deletedByName.Trim();
         DeletedAtUtc = utcNow.Kind == DateTimeKind.Utc ? utcNow : DateTime.SpecifyKind(utcNow, DateTimeKind.Utc);
+        ExportDetails?.SetDeleted(true);
     }
 
     public void Restore()
@@ -326,6 +327,7 @@ public class Operation : Entity<Guid>, IAggregateRoot, ISoftDeletable
         DeletedByUserId = null;
         DeletedByName = null;
         DeletedAtUtc = null;
+        ExportDetails?.SetDeleted(false);
     }
 
     public bool IsLockActive(DateTime utcNow, int timeoutMinutes = 10)

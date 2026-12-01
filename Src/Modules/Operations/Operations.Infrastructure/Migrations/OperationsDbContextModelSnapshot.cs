@@ -196,6 +196,11 @@ namespace Operations.Infrastructure.Migrations
                     b.Property<DateOnly?>("CutOffDate")
                         .HasColumnType("date");
 
+                    b.Property<bool>("IsDeleted")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(false);
+
                     b.Property<Guid>("OperationId")
                         .HasColumnType("uniqueidentifier");
 
@@ -216,7 +221,7 @@ namespace Operations.Infrastructure.Migrations
                     b.HasIndex("BookingNumber")
                         .IsUnique()
                         .HasDatabaseName("UX_ExportDetails_BookingNumber")
-                        .HasFilter("[BookingNumber] IS NOT NULL");
+                        .HasFilter("[IsDeleted] = 0 AND [BookingNumber] IS NOT NULL");
 
                     b.HasIndex("OperationId")
                         .IsUnique();

@@ -16,6 +16,8 @@ services:
       ConnectionStrings__ContentDb: "Server=sqlserver,1433;Database=ShippingPlatform;User Id=sa;Password=${DB_SA_PASSWORD};Encrypt=True;TrustServerCertificate=True"
       ConnectionStrings__OperationsDb: "Server=sqlserver,1433;Database=ShippingPlatform;User Id=sa;Password=${DB_SA_PASSWORD};Encrypt=True;TrustServerCertificate=True"
       ConnectionStrings__WebsiteDb: "Server=sqlserver,1433;Database=ShippingPlatform;User Id=sa;Password=${DB_SA_PASSWORD};Encrypt=True;TrustServerCertificate=True"
+      ConnectionStrings__TransportersDb: "Server=sqlserver,1433;Database=ShippingPlatform;User Id=sa;Password=${DB_SA_PASSWORD};Encrypt=True;TrustServerCertificate=True"
+      ConnectionStrings__CustomsClearanceDb: "Server=sqlserver,1433;Database=ShippingPlatform;User Id=sa;Password=${DB_SA_PASSWORD};Encrypt=True;TrustServerCertificate=True"
 
       Seed__SuperAdminPassword: "${SEED_SUPERADMIN_PASSWORD}"
       Jwt__SigningKey: "${JWT_SIGNING_KEY}"

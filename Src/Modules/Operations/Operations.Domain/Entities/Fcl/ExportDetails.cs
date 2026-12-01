@@ -32,10 +32,21 @@ public class ExportDetails : Entity<Guid>
 
     public string? Customs { get; private set; }
 
+    /// <summary>
+    /// Mirrors <see cref="Operation.IsDeleted"/> so that the filtered unique index
+    /// UX_ExportDetails_BookingNumber ignores soft-deleted operations.
+    /// </summary>
+    public bool IsDeleted { get; private set; }
+
     public Operation Operation { get; private set; } = null!;
 
     private ExportDetails()
     {
+    }
+
+    public void SetDeleted(bool isDeleted)
+    {
+        IsDeleted = isDeleted;
     }
 
     public void UpdateCustoms(string? customs)

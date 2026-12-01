@@ -40,6 +40,12 @@ COPY ["Src/Modules/Reports/Reports.Domain/Reports.Domain.csproj", "Src/Modules/R
 COPY ["Src/Modules/Website/Website.Application/Website.Application.csproj", "Src/Modules/Website/Website.Application/"]
 COPY ["Src/Modules/Website/Website.Domain/Website.Domain.csproj", "Src/Modules/Website/Website.Domain/"]
 COPY ["Src/Modules/Website/Website.Infrastructure/Website.Infrastructure.csproj", "Src/Modules/Website/Website.Infrastructure/"]
+COPY ["Src/Modules/Transporters/Transporters.Domain/Transporters.Domain.csproj", "Src/Modules/Transporters/Transporters.Domain/"]
+COPY ["Src/Modules/Transporters/Transporters.Application/Transporters.Application.csproj", "Src/Modules/Transporters/Transporters.Application/"]
+COPY ["Src/Modules/Transporters/Transporters.Infrastructure/Transporters.Infrastructure.csproj", "Src/Modules/Transporters/Transporters.Infrastructure/"]
+COPY ["Src/Modules/CustomsClearance/CustomsClearance.Domain/CustomsClearance.Domain.csproj", "Src/Modules/CustomsClearance/CustomsClearance.Domain/"]
+COPY ["Src/Modules/CustomsClearance/CustomsClearance.Application/CustomsClearance.Application.csproj", "Src/Modules/CustomsClearance/CustomsClearance.Application/"]
+COPY ["Src/Modules/CustomsClearance/CustomsClearance.Infrastructure/CustomsClearance.Infrastructure.csproj", "Src/Modules/CustomsClearance/CustomsClearance.Infrastructure/"]
 RUN dotnet restore "./Src/Api/Api.csproj"
 COPY . .
 WORKDIR "/src/Src/Api"

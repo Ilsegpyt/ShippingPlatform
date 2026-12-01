@@ -2087,21 +2087,47 @@ GO
    Added by update-db-scripts.ps1: 2026-11-22 09:55:09
    =========================================================================== */
 
+/* ---------------------------------------------------------------------------
+   Production safety (prerequisite of 20261201073545_AddExportDetailsIsDeletedForBookingIndex):
+   ExportDetails.IsDeleted must exist and mirror Operations.IsDeleted BEFORE
+   UX_ExportDetails_BookingNumber is created, otherwise a soft-deleted and an active
+   operation sharing a BookingNumber (e.g. production '4514117710') break db-init.
+   BookingNumber data is never modified.
+   --------------------------------------------------------------------------- */
+BEGIN TRANSACTION;
+IF EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'UX_ExportDetails_BookingNumber' AND object_id = OBJECT_ID(N'[ExportDetails]')
+           AND ISNULL(filter_definition, N'') NOT LIKE N'%IsDeleted%')
+    DROP INDEX [UX_ExportDetails_BookingNumber] ON [ExportDetails];
+
+IF COL_LENGTH(N'[ExportDetails]', N'IsDeleted') IS NULL
+    ALTER TABLE [ExportDetails] ADD [IsDeleted] bit NOT NULL CONSTRAINT [DF_ExportDetails_IsDeleted] DEFAULT CAST(0 AS bit);
+COMMIT;
+GO
+
+BEGIN TRANSACTION;
+UPDATE ed
+SET ed.[IsDeleted] = o.[IsDeleted]
+FROM [ExportDetails] ed
+INNER JOIN [Operations] o ON o.[Id] = ed.[OperationId]
+WHERE ed.[IsDeleted] <> o.[IsDeleted];
+COMMIT;
+GO
+
 BEGIN TRANSACTION;
 IF NOT EXISTS (
     SELECT * FROM [__EFMigrationsHistory]
     WHERE [MigrationId] = N'20261122075144_AddUniqueIndexesForShipmentAndBooking'
 )
+AND NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'UX_Operations_ShipmentNumber' AND object_id = OBJECT_ID(N'[Operations]'))
 BEGIN
     EXEC(N'CREATE UNIQUE INDEX [UX_Operations_ShipmentNumber] ON [Operations] ([ShipmentNumber]) WHERE [IsDeleted] = 0 AND [ShipmentNumber] IS NOT NULL');
 END;
 
-IF NOT EXISTS (
-    SELECT * FROM [__EFMigrationsHistory]
-    WHERE [MigrationId] = N'20261122075144_AddUniqueIndexesForShipmentAndBooking'
-)
+-- Created with the soft-delete filter (final shape from 20261201073545) instead of the
+-- original unfiltered "[BookingNumber] IS NOT NULL" definition.
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'UX_ExportDetails_BookingNumber' AND object_id = OBJECT_ID(N'[ExportDetails]'))
 BEGIN
-    EXEC(N'CREATE UNIQUE INDEX [UX_ExportDetails_BookingNumber] ON [ExportDetails] ([BookingNumber]) WHERE [BookingNumber] IS NOT NULL');
+    EXEC(N'CREATE UNIQUE INDEX [UX_ExportDetails_BookingNumber] ON [ExportDetails] ([BookingNumber]) WHERE [IsDeleted] = 0 AND [BookingNumber] IS NOT NULL');
 END;
 
 IF NOT EXISTS (
@@ -2173,3 +2199,133 @@ IF NOT EXISTS (SELECT 1 FROM [__EFMigrationsHistory] WHERE [MigrationId] = N'202
 COMMIT;
 GO
 
+
+
+/* ===========================================================================
+   Migration: 20261122123000_AddFclOperationDeliveredByName
+   Adds [Operations].[DeliveredByName] and backfills it from [InternalUsers]
+   =========================================================================== */
+
+BEGIN TRANSACTION;
+IF COL_LENGTH(N'[Operations]', N'DeliveredByName') IS NULL
+    ALTER TABLE [Operations] ADD [DeliveredByName] nvarchar(200) NULL;
+COMMIT;
+GO
+
+BEGIN TRANSACTION;
+IF NOT EXISTS (SELECT 1 FROM [__EFMigrationsHistory] WHERE [MigrationId] = N'20261122123000_AddFclOperationDeliveredByName')
+   AND OBJECT_ID(N'[InternalUsers]', N'U') IS NOT NULL
+BEGIN
+    EXEC(N'
+        UPDATE o
+        SET o.DeliveredByName = u.Name
+        FROM Operations o
+        INNER JOIN InternalUsers u ON o.DeliveredByUserId = CAST(u.UserId AS NVARCHAR(128))
+        WHERE o.DeliveredByName IS NULL AND o.DeliveredByUserId IS NOT NULL;
+    ');
+END;
+
+IF NOT EXISTS (SELECT 1 FROM [__EFMigrationsHistory] WHERE [MigrationId] = N'20261122123000_AddFclOperationDeliveredByName')
+    INSERT INTO [__EFMigrationsHistory] ([MigrationId], [ProductVersion])
+    VALUES (N'20261122123000_AddFclOperationDeliveredByName', N'10.0.12');
+COMMIT;
+GO
+
+
+/* ===========================================================================
+   Migration: 20261123160500_AddOperationContainerDriverNameAndMobile
+   Adds free-text driver name / mobile to [OperationContainers]
+   =========================================================================== */
+
+BEGIN TRANSACTION;
+IF COL_LENGTH(N'[OperationContainers]', N'DriverName') IS NULL
+    ALTER TABLE [OperationContainers] ADD [DriverName] nvarchar(200) NULL;
+
+IF COL_LENGTH(N'[OperationContainers]', N'DriverMobile') IS NULL
+    ALTER TABLE [OperationContainers] ADD [DriverMobile] nvarchar(50) NULL;
+
+IF NOT EXISTS (SELECT 1 FROM [__EFMigrationsHistory] WHERE [MigrationId] = N'20261123160500_AddOperationContainerDriverNameAndMobile')
+    INSERT INTO [__EFMigrationsHistory] ([MigrationId], [ProductVersion])
+    VALUES (N'20261123160500_AddOperationContainerDriverNameAndMobile', N'10.0.12');
+COMMIT;
+GO
+
+
+/* ===========================================================================
+   Migration: 20261130090839_AddOperationSourceCustomsClearance
+   Widens [Operations].[Source] to nvarchar(20) and allows 'customsclearance'
+   =========================================================================== */
+
+BEGIN TRANSACTION;
+IF NOT EXISTS (SELECT 1 FROM [__EFMigrationsHistory] WHERE [MigrationId] = N'20261130090839_AddOperationSourceCustomsClearance')
+BEGIN
+    IF EXISTS (SELECT 1 FROM sys.check_constraints WHERE name = N'CK_Operations_Source' AND parent_object_id = OBJECT_ID(N'[Operations]'))
+        ALTER TABLE [Operations] DROP CONSTRAINT [CK_Operations_Source];
+
+    DECLARE @dfOpSource nvarchar(300);
+    SELECT @dfOpSource = QUOTENAME(d.[name])
+    FROM sys.default_constraints d
+    INNER JOIN sys.columns c ON d.parent_column_id = c.column_id AND d.parent_object_id = c.object_id
+    WHERE d.parent_object_id = OBJECT_ID(N'[Operations]') AND c.[name] = N'Source';
+    IF @dfOpSource IS NOT NULL
+        EXEC(N'ALTER TABLE [Operations] DROP CONSTRAINT ' + @dfOpSource + N';');
+
+    ALTER TABLE [Operations] ALTER COLUMN [Source] nvarchar(20) NOT NULL;
+    ALTER TABLE [Operations] ADD DEFAULT N'form' FOR [Source];
+
+    EXEC(N'ALTER TABLE [Operations] ADD CONSTRAINT [CK_Operations_Source] CHECK ([Source] IN (''form'', ''import'', ''fcl'', ''customsclearance''))');
+
+    INSERT INTO [__EFMigrationsHistory] ([MigrationId], [ProductVersion])
+    VALUES (N'20261130090839_AddOperationSourceCustomsClearance', N'10.0.12');
+END;
+COMMIT;
+GO
+
+
+/* ===========================================================================
+   Migration: 20261130141108_AddFtlFullAddress
+   Ensures [FtlShipments].[FullAddress] exists (idempotent)
+   =========================================================================== */
+
+BEGIN TRANSACTION;
+IF OBJECT_ID(N'[FtlShipments]', N'U') IS NOT NULL AND COL_LENGTH(N'[FtlShipments]', N'FullAddress') IS NULL
+    ALTER TABLE [FtlShipments] ADD [FullAddress] nvarchar(500) NULL;
+
+IF NOT EXISTS (SELECT 1 FROM [__EFMigrationsHistory] WHERE [MigrationId] = N'20261130141108_AddFtlFullAddress')
+    INSERT INTO [__EFMigrationsHistory] ([MigrationId], [ProductVersion])
+    VALUES (N'20261130141108_AddFtlFullAddress', N'10.0.12');
+COMMIT;
+GO
+
+
+/* ===========================================================================
+   Migration: 20261201073545_AddExportDetailsIsDeletedForBookingIndex
+   [ExportDetails].[IsDeleted] mirrors [Operations].[IsDeleted]; UX_ExportDetails_BookingNumber
+   only covers non-deleted rows. Fully idempotent; never modifies BookingNumber values.
+   =========================================================================== */
+
+BEGIN TRANSACTION;
+IF EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'UX_ExportDetails_BookingNumber' AND object_id = OBJECT_ID(N'[ExportDetails]')
+           AND ISNULL(filter_definition, N'') NOT LIKE N'%IsDeleted%')
+    DROP INDEX [UX_ExportDetails_BookingNumber] ON [ExportDetails];
+
+IF COL_LENGTH(N'[ExportDetails]', N'IsDeleted') IS NULL
+    ALTER TABLE [ExportDetails] ADD [IsDeleted] bit NOT NULL CONSTRAINT [DF_ExportDetails_IsDeleted] DEFAULT CAST(0 AS bit);
+COMMIT;
+GO
+
+BEGIN TRANSACTION;
+UPDATE ed
+SET ed.[IsDeleted] = o.[IsDeleted]
+FROM [ExportDetails] ed
+INNER JOIN [Operations] o ON o.[Id] = ed.[OperationId]
+WHERE ed.[IsDeleted] <> o.[IsDeleted];
+
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'UX_ExportDetails_BookingNumber' AND object_id = OBJECT_ID(N'[ExportDetails]'))
+    EXEC(N'CREATE UNIQUE INDEX [UX_ExportDetails_BookingNumber] ON [ExportDetails] ([BookingNumber]) WHERE [IsDeleted] = 0 AND [BookingNumber] IS NOT NULL');
+
+IF NOT EXISTS (SELECT 1 FROM [__EFMigrationsHistory] WHERE [MigrationId] = N'20261201073545_AddExportDetailsIsDeletedForBookingIndex')
+    INSERT INTO [__EFMigrationsHistory] ([MigrationId], [ProductVersion])
+    VALUES (N'20261201073545_AddExportDetailsIsDeletedForBookingIndex', N'10.0.12');
+COMMIT;
+GO

@@ -31,7 +31,9 @@ $modules = @(
     @{ Name = "Notifications"; Project = "Src\Modules\Notifications\Notifications.Infrastructure\Notifications.Infrastructure.csproj"; Context = "NotificationsDbContext"; Sql = "04_Notifications.sql" },
     @{ Name = "Operations"; Project = "Src\Modules\Operations\Operations.Infrastructure\Operations.Infrastructure.csproj"; Context = "OperationsDbContext"; Sql = "05_Operations.sql" },
     @{ Name = "Reports"; Project = "Src\Modules\Reports\Reports.Infrastructure\Reports.Infrastructure.csproj"; Context = "ReportsDbContext"; Sql = "06_Reports.sql" },
-    @{ Name = "Website"; Project = "Src\Modules\Website\Website.Infrastructure\Website.Infrastructure.csproj"; Context = "WebsiteDbContext"; Sql = "07_Website.sql" }
+    @{ Name = "Website"; Project = "Src\Modules\Website\Website.Infrastructure\Website.Infrastructure.csproj"; Context = "WebsiteDbContext"; Sql = "07_Website.sql" },
+    @{ Name = "Transporters"; Project = "Src\Modules\Transporters\Transporters.Infrastructure\Transporters.Infrastructure.csproj"; Context = "TransportersDbContext"; Sql = "08_Transporters.sql" },
+    @{ Name = "CustomsClearance"; Project = "Src\Modules\CustomsClearance\CustomsClearance.Infrastructure\CustomsClearance.Infrastructure.csproj"; Context = "CustomsClearanceDbContext"; Sql = "09_CustomsClearance.sql" }
 )
 
 Write-Host "==========================================" -ForegroundColor Cyan
@@ -64,12 +66,13 @@ foreach ($mod in $modules) {
         Sort-Object Name |
         ForEach-Object { $_.BaseName }
 
-    if (-not (Test-Path $sqlFile)) {
-        Write-Host "[!] $($modName): SQL file not found at $sqlFile" -ForegroundColor Yellow
-        continue
+    if (Test-Path $sqlFile) {
+        $sqlContent = [System.IO.File]::ReadAllText($sqlFile, [System.Text.Encoding]::UTF8)
+    } else {
+        # New module: every migration is missing, so the full idempotent script is generated and the file created.
+        Write-Host "[!] $($modName): SQL file not found at $sqlFile - it will be created." -ForegroundColor Yellow
+        $sqlContent = ""
     }
-
-    $sqlContent = [System.IO.File]::ReadAllText($sqlFile, [System.Text.Encoding]::UTF8)
 
     # Find missing migrations
     $missingMigrations = @()

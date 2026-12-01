@@ -28,7 +28,11 @@ public sealed class ExportDetailsConfiguration
         builder.HasIndex(x => x.BookingNumber)
             .IsUnique()
             .HasDatabaseName("UX_ExportDetails_BookingNumber")
-            .HasFilter("[BookingNumber] IS NOT NULL");
+            .HasFilter("[IsDeleted] = 0 AND [BookingNumber] IS NOT NULL");
+
+        builder.Property(x => x.IsDeleted)
+            .IsRequired()
+            .HasDefaultValue(false);
 
         builder.Property(x => x.POLId)
             .IsRequired();

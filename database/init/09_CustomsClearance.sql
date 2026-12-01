@@ -1,0 +1,1303 @@
+﻿IF OBJECT_ID(N'[__EFMigrationsHistory]') IS NULL
+BEGIN
+    CREATE TABLE [__EFMigrationsHistory] (
+        [MigrationId] nvarchar(150) NOT NULL,
+        [ProductVersion] nvarchar(32) NOT NULL,
+        CONSTRAINT [PK___EFMigrationsHistory] PRIMARY KEY ([MigrationId])
+    );
+END;
+GO
+
+BEGIN TRANSACTION;
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261124115143_InitialCustomsClearance'
+)
+BEGIN
+    IF SCHEMA_ID(N'customs') IS NULL EXEC(N'CREATE SCHEMA [customs];');
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261124115143_InitialCustomsClearance'
+)
+BEGIN
+    CREATE TABLE [customs].[CustomsShipments] (
+        [Id] uniqueidentifier NOT NULL,
+        [ReportType] nvarchar(20) NOT NULL,
+        [ShipmentNumber] nvarchar(120) NULL,
+        [ClientId] uniqueidentifier NOT NULL,
+        [CertificateNumber] nvarchar(120) NULL,
+        [Status] nvarchar(20) NOT NULL,
+        [LatestUpdate] nvarchar(max) NULL,
+        [ClosedAtUtc] datetime2 NULL,
+        [CreatedAtUtc] datetime2 NOT NULL,
+        CONSTRAINT [PK_CustomsShipments] PRIMARY KEY ([Id]),
+        CONSTRAINT [CK_CustomsShipments_ReportType] CHECK ([ReportType] IN ('OceanImport', 'OceanExport', 'Domestic')),
+        CONSTRAINT [CK_CustomsShipments_Status] CHECK ([Status] IN ('Open', 'Closed'))
+    );
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261124115143_InitialCustomsClearance'
+)
+BEGIN
+    CREATE TABLE [customs].[CustomsContainers] (
+        [Id] uniqueidentifier NOT NULL,
+        [ShipmentId] uniqueidentifier NOT NULL,
+        [Ordinal] smallint NOT NULL,
+        [ContainerType] nvarchar(10) NOT NULL,
+        CONSTRAINT [PK_CustomsContainers] PRIMARY KEY ([Id]),
+        CONSTRAINT [CK_CustomsContainers_ContainerType] CHECK ([ContainerType] IN ('20', '40', '40 HC', '45 HC')),
+        CONSTRAINT [CK_CustomsContainers_Ordinal] CHECK ([Ordinal] >= 1),
+        CONSTRAINT [FK_CustomsContainers_CustomsShipments_ShipmentId] FOREIGN KEY ([ShipmentId]) REFERENCES [customs].[CustomsShipments] ([Id]) ON DELETE CASCADE
+    );
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261124115143_InitialCustomsClearance'
+)
+BEGIN
+    CREATE TABLE [customs].[CustomsUpdateLogs] (
+        [Id] uniqueidentifier NOT NULL,
+        [ShipmentId] uniqueidentifier NOT NULL,
+        [UpdateText] nvarchar(max) NOT NULL,
+        [UpdatedAtUtc] datetime2 NOT NULL,
+        [UpdatedBy] nvarchar(200) NOT NULL,
+        CONSTRAINT [PK_CustomsUpdateLogs] PRIMARY KEY ([Id]),
+        CONSTRAINT [FK_CustomsUpdateLogs_CustomsShipments_ShipmentId] FOREIGN KEY ([ShipmentId]) REFERENCES [customs].[CustomsShipments] ([Id]) ON DELETE CASCADE
+    );
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261124115143_InitialCustomsClearance'
+)
+BEGIN
+    CREATE TABLE [customs].[DomesticImportDetails] (
+        [ShipmentId] uniqueidentifier NOT NULL,
+        [CommercialInvoiceNumber] nvarchar(120) NOT NULL,
+        [NumberOfPieces] int NOT NULL,
+        [MissingDocs] nvarchar(2000) NULL,
+        [DateOfReceivingMissingDocs] date NULL,
+        CONSTRAINT [PK_DomesticImportDetails] PRIMARY KEY ([ShipmentId]),
+        CONSTRAINT [CK_DomesticImportDetails_NumberOfPieces] CHECK ([NumberOfPieces] >= 1),
+        CONSTRAINT [FK_DomesticImportDetails_CustomsShipments_ShipmentId] FOREIGN KEY ([ShipmentId]) REFERENCES [customs].[CustomsShipments] ([Id]) ON DELETE CASCADE
+    );
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261124115143_InitialCustomsClearance'
+)
+BEGIN
+    CREATE TABLE [customs].[OceanExportDetails] (
+        [ShipmentId] uniqueidentifier NOT NULL,
+        [ClearanceType] nvarchar(20) NOT NULL,
+        [CustomsArea] nvarchar(200) NULL,
+        [NumberOfContainers] int NOT NULL,
+        [ContainerType] nvarchar(10) NULL,
+        [Pol] nvarchar(200) NULL,
+        [Pod] nvarchar(200) NULL,
+        [BookingNumber] nvarchar(120) NOT NULL,
+        [CommercialInvoiceNumber] nvarchar(120) NOT NULL,
+        [Cutoff] datetime2 NULL,
+        [LoadingDate] date NULL,
+        [CertificateDate] date NULL,
+        [DateOfCoo] date NULL,
+        [DateOfReceivingForm13] date NULL,
+        CONSTRAINT [PK_OceanExportDetails] PRIMARY KEY ([ShipmentId]),
+        CONSTRAINT [CK_OceanExportDetails_ClearanceType] CHECK ([ClearanceType] IN ('Certificate', 'Bosla')),
+        CONSTRAINT [CK_OceanExportDetails_ContainerType] CHECK ([ContainerType] IS NULL OR [ContainerType] IN ('20', '40', '40 HC', '45 HC')),
+        CONSTRAINT [CK_OceanExportDetails_CustomsArea] CHECK ([ClearanceType] = 'Bosla' OR ([ClearanceType] = 'Certificate' AND ([CustomsArea] IS NULL OR [CustomsArea] = ''))),
+        CONSTRAINT [CK_OceanExportDetails_NumberOfContainers] CHECK ([NumberOfContainers] BETWEEN 1 AND 10000),
+        CONSTRAINT [FK_OceanExportDetails_CustomsShipments_ShipmentId] FOREIGN KEY ([ShipmentId]) REFERENCES [customs].[CustomsShipments] ([Id]) ON DELETE CASCADE
+    );
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261124115143_InitialCustomsClearance'
+)
+BEGIN
+    CREATE TABLE [customs].[OceanImportDetails] (
+        [ShipmentId] uniqueidentifier NOT NULL,
+        [ClearanceType] nvarchar(20) NOT NULL,
+        [AcidNumber] nvarchar(19) NULL,
+        [Mbl] nvarchar(120) NOT NULL,
+        [Hbl] nvarchar(120) NULL,
+        [CustomsDeclarations] nvarchar(500) NULL,
+        [NumberOfContainers] int NULL,
+        [ContainerType] nvarchar(10) NULL,
+        [ShippingLine] nvarchar(200) NULL,
+        [Commodity] nvarchar(500) NULL,
+        [Pod] nvarchar(200) NULL,
+        [Terminal] nvarchar(200) NULL,
+        [EtaDate] date NOT NULL,
+        [AtaDate] date NULL,
+        [FreeTime] int NULL,
+        [DateOfFreeTimeEnd] date NULL,
+        [DoDate] date NULL,
+        [MissingDocs] nvarchar(2000) NULL,
+        [InspectionDate] date NULL,
+        [CurrentStage] nvarchar(200) NULL,
+        CONSTRAINT [PK_OceanImportDetails] PRIMARY KEY ([ShipmentId]),
+        CONSTRAINT [CK_OceanImportDetails_AcidNumber] CHECK ([AcidNumber] IS NULL OR (LEN([AcidNumber]) = 19 AND [AcidNumber] NOT LIKE '%[^0-9]%')),
+        CONSTRAINT [CK_OceanImportDetails_ClearanceType] CHECK ([ClearanceType] IN ('Import', 'Transit')),
+        CONSTRAINT [CK_OceanImportDetails_ContainerType] CHECK ([ContainerType] IS NULL OR [ContainerType] IN ('20', '40', '40 HC', '45 HC')),
+        CONSTRAINT [CK_OceanImportDetails_FreeTime] CHECK ([FreeTime] IS NULL OR [FreeTime] >= 0),
+        CONSTRAINT [CK_OceanImportDetails_NumberOfContainers] CHECK ([NumberOfContainers] IS NULL OR [NumberOfContainers] BETWEEN 1 AND 10000),
+        CONSTRAINT [FK_OceanImportDetails_CustomsShipments_ShipmentId] FOREIGN KEY ([ShipmentId]) REFERENCES [customs].[CustomsShipments] ([Id]) ON DELETE CASCADE
+    );
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261124115143_InitialCustomsClearance'
+)
+BEGIN
+    CREATE UNIQUE INDEX [IX_CustomsContainers_ShipmentId_Ordinal] ON [customs].[CustomsContainers] ([ShipmentId], [Ordinal]);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261124115143_InitialCustomsClearance'
+)
+BEGIN
+    CREATE INDEX [IX_CustomsShipments_ClientId] ON [customs].[CustomsShipments] ([ClientId]);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261124115143_InitialCustomsClearance'
+)
+BEGIN
+    CREATE INDEX [IX_CustomsShipments_ReportType_Status] ON [customs].[CustomsShipments] ([ReportType], [Status]);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261124115143_InitialCustomsClearance'
+)
+BEGIN
+    EXEC(N'CREATE UNIQUE INDEX [UX_CustomsShipments_ReportType_CertificateNumber] ON [customs].[CustomsShipments] ([ReportType], [CertificateNumber]) WHERE [CertificateNumber] IS NOT NULL AND [CertificateNumber] <> ''''');
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261124115143_InitialCustomsClearance'
+)
+BEGIN
+    EXEC(N'CREATE UNIQUE INDEX [UX_CustomsShipments_ReportType_ShipmentNumber] ON [customs].[CustomsShipments] ([ReportType], [ShipmentNumber]) WHERE [ShipmentNumber] IS NOT NULL AND [ShipmentNumber] <> ''''');
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261124115143_InitialCustomsClearance'
+)
+BEGIN
+    CREATE INDEX [IX_CustomsUpdateLogs_ShipmentId_UpdatedAtUtc] ON [customs].[CustomsUpdateLogs] ([ShipmentId], [UpdatedAtUtc]);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261124115143_InitialCustomsClearance'
+)
+BEGIN
+    EXEC(N'CREATE UNIQUE INDEX [UX_DomesticImportDetails_CommercialInvoiceNumber] ON [customs].[DomesticImportDetails] ([CommercialInvoiceNumber]) WHERE [CommercialInvoiceNumber] IS NOT NULL AND [CommercialInvoiceNumber] <> ''''');
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261124115143_InitialCustomsClearance'
+)
+BEGIN
+    EXEC(N'CREATE UNIQUE INDEX [UX_OceanExportDetails_BookingNumber] ON [customs].[OceanExportDetails] ([BookingNumber]) WHERE [BookingNumber] IS NOT NULL AND [BookingNumber] <> ''''');
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261124115143_InitialCustomsClearance'
+)
+BEGIN
+    EXEC(N'CREATE UNIQUE INDEX [UX_OceanExportDetails_CommercialInvoiceNumber] ON [customs].[OceanExportDetails] ([CommercialInvoiceNumber]) WHERE [CommercialInvoiceNumber] IS NOT NULL AND [CommercialInvoiceNumber] <> ''''');
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261124115143_InitialCustomsClearance'
+)
+BEGIN
+    EXEC(N'CREATE UNIQUE INDEX [UX_OceanImportDetails_AcidNumber] ON [customs].[OceanImportDetails] ([AcidNumber]) WHERE [AcidNumber] IS NOT NULL AND [AcidNumber] <> ''''');
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261124115143_InitialCustomsClearance'
+)
+BEGIN
+    EXEC(N'CREATE UNIQUE INDEX [UX_OceanImportDetails_Hbl] ON [customs].[OceanImportDetails] ([Hbl]) WHERE [Hbl] IS NOT NULL AND [Hbl] <> ''''');
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261124115143_InitialCustomsClearance'
+)
+BEGIN
+    EXEC(N'CREATE UNIQUE INDEX [UX_OceanImportDetails_Mbl] ON [customs].[OceanImportDetails] ([Mbl]) WHERE [Mbl] IS NOT NULL AND [Mbl] <> ''''');
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261124115143_InitialCustomsClearance'
+)
+BEGIN
+    INSERT INTO [__EFMigrationsHistory] ([MigrationId], [ProductVersion])
+    VALUES (N'20261124115143_InitialCustomsClearance', N'10.0.12');
+END;
+
+COMMIT;
+GO
+
+BEGIN TRANSACTION;
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261125082958_ExpandCustomsContainerTypes'
+)
+BEGIN
+    ALTER TABLE [customs].[OceanImportDetails] DROP CONSTRAINT [CK_OceanImportDetails_ContainerType];
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261125082958_ExpandCustomsContainerTypes'
+)
+BEGIN
+    ALTER TABLE [customs].[OceanExportDetails] DROP CONSTRAINT [CK_OceanExportDetails_ContainerType];
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261125082958_ExpandCustomsContainerTypes'
+)
+BEGIN
+    ALTER TABLE [customs].[CustomsContainers] DROP CONSTRAINT [CK_CustomsContainers_ContainerType];
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261125082958_ExpandCustomsContainerTypes'
+)
+BEGIN
+    DECLARE @var nvarchar(max);
+    SELECT @var = QUOTENAME([d].[name])
+    FROM [sys].[default_constraints] [d]
+    INNER JOIN [sys].[columns] [c] ON [d].[parent_column_id] = [c].[column_id] AND [d].[parent_object_id] = [c].[object_id]
+    WHERE ([d].[parent_object_id] = OBJECT_ID(N'[customs].[OceanImportDetails]') AND [c].[name] = N'ContainerType');
+    IF @var IS NOT NULL EXEC(N'ALTER TABLE [customs].[OceanImportDetails] DROP CONSTRAINT ' + @var + ';');
+    ALTER TABLE [customs].[OceanImportDetails] ALTER COLUMN [ContainerType] nvarchar(30) NULL;
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261125082958_ExpandCustomsContainerTypes'
+)
+BEGIN
+    DECLARE @var1 nvarchar(max);
+    SELECT @var1 = QUOTENAME([d].[name])
+    FROM [sys].[default_constraints] [d]
+    INNER JOIN [sys].[columns] [c] ON [d].[parent_column_id] = [c].[column_id] AND [d].[parent_object_id] = [c].[object_id]
+    WHERE ([d].[parent_object_id] = OBJECT_ID(N'[customs].[OceanExportDetails]') AND [c].[name] = N'ContainerType');
+    IF @var1 IS NOT NULL EXEC(N'ALTER TABLE [customs].[OceanExportDetails] DROP CONSTRAINT ' + @var1 + ';');
+    ALTER TABLE [customs].[OceanExportDetails] ALTER COLUMN [ContainerType] nvarchar(30) NULL;
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261125082958_ExpandCustomsContainerTypes'
+)
+BEGIN
+    DECLARE @var2 nvarchar(max);
+    SELECT @var2 = QUOTENAME([d].[name])
+    FROM [sys].[default_constraints] [d]
+    INNER JOIN [sys].[columns] [c] ON [d].[parent_column_id] = [c].[column_id] AND [d].[parent_object_id] = [c].[object_id]
+    WHERE ([d].[parent_object_id] = OBJECT_ID(N'[customs].[CustomsContainers]') AND [c].[name] = N'ContainerType');
+    IF @var2 IS NOT NULL EXEC(N'ALTER TABLE [customs].[CustomsContainers] DROP CONSTRAINT ' + @var2 + ';');
+    ALTER TABLE [customs].[CustomsContainers] ALTER COLUMN [ContainerType] nvarchar(30) NOT NULL;
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261125082958_ExpandCustomsContainerTypes'
+)
+BEGIN
+    EXEC(N'ALTER TABLE [customs].[OceanImportDetails] ADD CONSTRAINT [CK_OceanImportDetails_ContainerType] CHECK ([ContainerType] IS NULL OR [ContainerType] IN (''DryStandard20'', ''DryStandard40'', ''DryHigh40'', ''DryHigh45'', ''ReeferStandard20'', ''ReeferHigh40'', ''OpenTop20'', ''OpenTop40'', ''OpenTopHigh40'', ''FlatStandard40'', ''FlatHigh40'', ''Flat20'', ''Tank20'', ''Tank40'', ''20'', ''40'', ''40 HC'', ''45 HC''))');
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261125082958_ExpandCustomsContainerTypes'
+)
+BEGIN
+    EXEC(N'ALTER TABLE [customs].[OceanExportDetails] ADD CONSTRAINT [CK_OceanExportDetails_ContainerType] CHECK ([ContainerType] IS NULL OR [ContainerType] IN (''DryStandard20'', ''DryStandard40'', ''DryHigh40'', ''DryHigh45'', ''ReeferStandard20'', ''ReeferHigh40'', ''OpenTop20'', ''OpenTop40'', ''OpenTopHigh40'', ''FlatStandard40'', ''FlatHigh40'', ''Flat20'', ''Tank20'', ''Tank40'', ''20'', ''40'', ''40 HC'', ''45 HC''))');
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261125082958_ExpandCustomsContainerTypes'
+)
+BEGIN
+    EXEC(N'ALTER TABLE [customs].[CustomsContainers] ADD CONSTRAINT [CK_CustomsContainers_ContainerType] CHECK ([ContainerType] IN (''DryStandard20'', ''DryStandard40'', ''DryHigh40'', ''DryHigh45'', ''ReeferStandard20'', ''ReeferHigh40'', ''OpenTop20'', ''OpenTop40'', ''OpenTopHigh40'', ''FlatStandard40'', ''FlatHigh40'', ''Flat20'', ''Tank20'', ''Tank40'', ''20'', ''40'', ''40 HC'', ''45 HC''))');
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261125082958_ExpandCustomsContainerTypes'
+)
+BEGIN
+    INSERT INTO [__EFMigrationsHistory] ([MigrationId], [ProductVersion])
+    VALUES (N'20261125082958_ExpandCustomsContainerTypes', N'10.0.12');
+END;
+
+COMMIT;
+GO
+
+BEGIN TRANSACTION;
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261126122703_AddCustomsShipmentSoftDelete'
+)
+BEGIN
+    DROP INDEX [IX_CustomsShipments_ReportType_Status] ON [customs].[CustomsShipments];
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261126122703_AddCustomsShipmentSoftDelete'
+)
+BEGIN
+    DROP INDEX [UX_CustomsShipments_ReportType_CertificateNumber] ON [customs].[CustomsShipments];
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261126122703_AddCustomsShipmentSoftDelete'
+)
+BEGIN
+    DROP INDEX [UX_CustomsShipments_ReportType_ShipmentNumber] ON [customs].[CustomsShipments];
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261126122703_AddCustomsShipmentSoftDelete'
+)
+BEGIN
+    ALTER TABLE [customs].[CustomsShipments] ADD [DeletedAtUtc] datetime2 NULL;
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261126122703_AddCustomsShipmentSoftDelete'
+)
+BEGIN
+    ALTER TABLE [customs].[CustomsShipments] ADD [DeletedByName] nvarchar(200) NULL;
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261126122703_AddCustomsShipmentSoftDelete'
+)
+BEGIN
+    ALTER TABLE [customs].[CustomsShipments] ADD [DeletedByUserId] nvarchar(128) NULL;
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261126122703_AddCustomsShipmentSoftDelete'
+)
+BEGIN
+    ALTER TABLE [customs].[CustomsShipments] ADD [IsDeleted] bit NOT NULL DEFAULT CAST(0 AS bit);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261126122703_AddCustomsShipmentSoftDelete'
+)
+BEGIN
+    EXEC(N'CREATE INDEX [IX_CustomsShipments_Inactive_ReportType_DeletedAtUtc] ON [customs].[CustomsShipments] ([IsDeleted], [ReportType], [DeletedAtUtc] DESC) WHERE [IsDeleted] = 1');
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261126122703_AddCustomsShipmentSoftDelete'
+)
+BEGIN
+    CREATE INDEX [IX_CustomsShipments_IsDeleted_ReportType_Status] ON [customs].[CustomsShipments] ([IsDeleted], [ReportType], [Status]);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261126122703_AddCustomsShipmentSoftDelete'
+)
+BEGIN
+    EXEC(N'CREATE UNIQUE INDEX [UX_CustomsShipments_ReportType_CertificateNumber] ON [customs].[CustomsShipments] ([ReportType], [CertificateNumber]) WHERE [IsDeleted] = 0 AND [CertificateNumber] IS NOT NULL AND [CertificateNumber] <> ''''');
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261126122703_AddCustomsShipmentSoftDelete'
+)
+BEGIN
+    EXEC(N'CREATE UNIQUE INDEX [UX_CustomsShipments_ReportType_ShipmentNumber] ON [customs].[CustomsShipments] ([ReportType], [ShipmentNumber]) WHERE [IsDeleted] = 0 AND [ShipmentNumber] IS NOT NULL AND [ShipmentNumber] <> ''''');
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261126122703_AddCustomsShipmentSoftDelete'
+)
+BEGIN
+    INSERT INTO [__EFMigrationsHistory] ([MigrationId], [ProductVersion])
+    VALUES (N'20261126122703_AddCustomsShipmentSoftDelete', N'10.0.12');
+END;
+
+COMMIT;
+GO
+
+BEGIN TRANSACTION;
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261126140419_AddOceanImportTrack'
+)
+BEGIN
+    ALTER TABLE [customs].[OceanImportDetails] ADD [Track] nvarchar(30) NULL;
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261126140419_AddOceanImportTrack'
+)
+BEGIN
+    EXEC(N'ALTER TABLE [customs].[OceanImportDetails] ADD CONSTRAINT [CK_OceanImportDetails_Track] CHECK ([Track] IS NULL OR [Track] IN (''Blue'', ''Yellow'', ''Green'', ''Red'', ''GreenImports''))');
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261126140419_AddOceanImportTrack'
+)
+BEGIN
+    INSERT INTO [__EFMigrationsHistory] ([MigrationId], [ProductVersion])
+    VALUES (N'20261126140419_AddOceanImportTrack', N'10.0.12');
+END;
+
+COMMIT;
+GO
+
+BEGIN TRANSACTION;
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261126153435_AddCustomsFinanceRequests'
+)
+BEGIN
+    CREATE TABLE [customs].[CustomsFinanceRequests] (
+        [ShipmentId] uniqueidentifier NOT NULL,
+        [Status] nvarchar(20) NOT NULL,
+        [DeferredUntilDate] date NULL,
+        [Note] nvarchar(500) NULL,
+        [ApprovedAtUtc] datetime2 NULL,
+        [ApprovedByName] nvarchar(200) NULL,
+        [UpdatedAtUtc] datetime2 NOT NULL,
+        [UpdatedByName] nvarchar(200) NOT NULL,
+        CONSTRAINT [PK_CustomsFinanceRequests] PRIMARY KEY ([ShipmentId]),
+        CONSTRAINT [CK_CustomsFinanceRequests_DeferredUntilDate] CHECK ([Status] <> 'Deferred' OR [DeferredUntilDate] IS NOT NULL),
+        CONSTRAINT [CK_CustomsFinanceRequests_Status] CHECK ([Status] IN ('Pending', 'Approved', 'Deferred', 'OnHold')),
+        CONSTRAINT [FK_CustomsFinanceRequests_CustomsShipments_ShipmentId] FOREIGN KEY ([ShipmentId]) REFERENCES [customs].[CustomsShipments] ([Id]) ON DELETE CASCADE
+    );
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261126153435_AddCustomsFinanceRequests'
+)
+BEGIN
+    CREATE INDEX [IX_CustomsFinanceRequests_Status_DeferredUntilDate] ON [customs].[CustomsFinanceRequests] ([Status], [DeferredUntilDate]);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261126153435_AddCustomsFinanceRequests'
+)
+BEGIN
+    INSERT INTO [__EFMigrationsHistory] ([MigrationId], [ProductVersion])
+    VALUES (N'20261126153435_AddCustomsFinanceRequests', N'10.0.12');
+END;
+
+COMMIT;
+GO
+
+BEGIN TRANSACTION;
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261129073515_AddCustomsFinanceAmounts'
+)
+BEGIN
+    ALTER TABLE [customs].[CustomsFinanceRequests] ADD [Egp] decimal(18,2) NULL;
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261129073515_AddCustomsFinanceAmounts'
+)
+BEGIN
+    ALTER TABLE [customs].[CustomsFinanceRequests] ADD [Eur] decimal(18,2) NULL;
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261129073515_AddCustomsFinanceAmounts'
+)
+BEGIN
+    ALTER TABLE [customs].[CustomsFinanceRequests] ADD [Usd] decimal(18,2) NULL;
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261129073515_AddCustomsFinanceAmounts'
+)
+BEGIN
+    EXEC(N'ALTER TABLE [customs].[CustomsFinanceRequests] ADD CONSTRAINT [CK_CustomsFinanceRequests_Egp] CHECK ([Egp] IS NULL OR [Egp] >= 0)');
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261129073515_AddCustomsFinanceAmounts'
+)
+BEGIN
+    EXEC(N'ALTER TABLE [customs].[CustomsFinanceRequests] ADD CONSTRAINT [CK_CustomsFinanceRequests_Eur] CHECK ([Eur] IS NULL OR [Eur] >= 0)');
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261129073515_AddCustomsFinanceAmounts'
+)
+BEGIN
+    EXEC(N'ALTER TABLE [customs].[CustomsFinanceRequests] ADD CONSTRAINT [CK_CustomsFinanceRequests_Usd] CHECK ([Usd] IS NULL OR [Usd] >= 0)');
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261129073515_AddCustomsFinanceAmounts'
+)
+BEGIN
+    INSERT INTO [__EFMigrationsHistory] ([MigrationId], [ProductVersion])
+    VALUES (N'20261129073515_AddCustomsFinanceAmounts', N'10.0.12');
+END;
+
+COMMIT;
+GO
+
+BEGIN TRANSACTION;
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261129080251_AddCustomsFinanceDraftStatus'
+)
+BEGIN
+    ALTER TABLE [customs].[CustomsFinanceRequests] DROP CONSTRAINT [CK_CustomsFinanceRequests_Status];
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261129080251_AddCustomsFinanceDraftStatus'
+)
+BEGIN
+    EXEC(N'ALTER TABLE [customs].[CustomsFinanceRequests] ADD CONSTRAINT [CK_CustomsFinanceRequests_Status] CHECK ([Status] IN (''Pending'', ''Approved'', ''Deferred'', ''OnHold'', ''Draft''))');
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261129080251_AddCustomsFinanceDraftStatus'
+)
+BEGIN
+    INSERT INTO [__EFMigrationsHistory] ([MigrationId], [ProductVersion])
+    VALUES (N'20261129080251_AddCustomsFinanceDraftStatus', N'10.0.12');
+END;
+
+COMMIT;
+GO
+
+BEGIN TRANSACTION;
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261129100804_AddCustomsShipmentSoftLockFields'
+)
+BEGIN
+    ALTER TABLE [customs].[CustomsShipments] ADD [LockedAtUtc] datetime2 NULL;
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261129100804_AddCustomsShipmentSoftLockFields'
+)
+BEGIN
+    ALTER TABLE [customs].[CustomsShipments] ADD [LockedByName] nvarchar(200) NULL;
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261129100804_AddCustomsShipmentSoftLockFields'
+)
+BEGIN
+    ALTER TABLE [customs].[CustomsShipments] ADD [LockedByUserId] uniqueidentifier NULL;
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261129100804_AddCustomsShipmentSoftLockFields'
+)
+BEGIN
+    INSERT INTO [__EFMigrationsHistory] ([MigrationId], [ProductVersion])
+    VALUES (N'20261129100804_AddCustomsShipmentSoftLockFields', N'10.0.12');
+END;
+
+COMMIT;
+GO
+
+BEGIN TRANSACTION;
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261130083951_AddCustomsCloseAuditAndCostStatus'
+)
+BEGIN
+    ALTER TABLE [customs].[CustomsShipments] ADD [ClosedByName] nvarchar(200) NULL;
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261130083951_AddCustomsCloseAuditAndCostStatus'
+)
+BEGIN
+    ALTER TABLE [customs].[CustomsShipments] ADD [ClosedByUserId] nvarchar(128) NULL;
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261130083951_AddCustomsCloseAuditAndCostStatus'
+)
+BEGIN
+    ALTER TABLE [customs].[CustomsShipments] ADD [CostReceivedAtUtc] datetime2 NULL;
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261130083951_AddCustomsCloseAuditAndCostStatus'
+)
+BEGIN
+    ALTER TABLE [customs].[CustomsShipments] ADD [CostReceivedByName] nvarchar(200) NULL;
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261130083951_AddCustomsCloseAuditAndCostStatus'
+)
+BEGIN
+    ALTER TABLE [customs].[CustomsShipments] ADD [CostReceivedByUserId] nvarchar(128) NULL;
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261130083951_AddCustomsCloseAuditAndCostStatus'
+)
+BEGIN
+    ALTER TABLE [customs].[CustomsShipments] ADD [CostSentAtUtc] datetime2 NULL;
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261130083951_AddCustomsCloseAuditAndCostStatus'
+)
+BEGIN
+    ALTER TABLE [customs].[CustomsShipments] ADD [CostSentByName] nvarchar(200) NULL;
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261130083951_AddCustomsCloseAuditAndCostStatus'
+)
+BEGIN
+    ALTER TABLE [customs].[CustomsShipments] ADD [CostSentByUserId] nvarchar(128) NULL;
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261130083951_AddCustomsCloseAuditAndCostStatus'
+)
+BEGIN
+    INSERT INTO [__EFMigrationsHistory] ([MigrationId], [ProductVersion])
+    VALUES (N'20261130083951_AddCustomsCloseAuditAndCostStatus', N'10.0.12');
+END;
+
+COMMIT;
+GO
+
+BEGIN TRANSACTION;
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261130090806_AddOceanImportFclSuggestion'
+)
+BEGIN
+    ALTER TABLE [customs].[OceanImportDetails] ADD [FclDecidedAtUtc] datetime2 NULL;
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261130090806_AddOceanImportFclSuggestion'
+)
+BEGIN
+    ALTER TABLE [customs].[OceanImportDetails] ADD [FclDecidedByName] nvarchar(200) NULL;
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261130090806_AddOceanImportFclSuggestion'
+)
+BEGIN
+    ALTER TABLE [customs].[OceanImportDetails] ADD [FclOperationId] uniqueidentifier NULL;
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261130090806_AddOceanImportFclSuggestion'
+)
+BEGIN
+    ALTER TABLE [customs].[OceanImportDetails] ADD [FclSuggestedAtUtc] datetime2 NULL;
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261130090806_AddOceanImportFclSuggestion'
+)
+BEGIN
+    ALTER TABLE [customs].[OceanImportDetails] ADD [FclSuggestionStatus] nvarchar(20) NOT NULL DEFAULT N'None';
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261130090806_AddOceanImportFclSuggestion'
+)
+BEGIN
+    CREATE INDEX [IX_OceanImportDetails_FclSuggestionStatus] ON [customs].[OceanImportDetails] ([FclSuggestionStatus]);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261130090806_AddOceanImportFclSuggestion'
+)
+BEGIN
+    EXEC(N'ALTER TABLE [customs].[OceanImportDetails] ADD CONSTRAINT [CK_OceanImportDetails_FclSuggestionStatus] CHECK ([FclSuggestionStatus] IN (''None'', ''Pending'', ''Approved'', ''Dismissed''))');
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261130090806_AddOceanImportFclSuggestion'
+)
+BEGIN
+    -- Wrapped in EXEC: FclSuggestionStatus/FclSuggestedAtUtc are added earlier in this same batch,
+    -- so a static UPDATE fails batch compilation on a database that does not have them yet.
+    EXEC(N'
+    UPDATE d
+    SET d.[FclSuggestionStatus] = N''Pending'',
+        d.[FclSuggestedAtUtc] = SYSUTCDATETIME()
+    FROM [customs].[OceanImportDetails] AS d
+    INNER JOIN [customs].[CustomsShipments] AS s ON s.[Id] = d.[ShipmentId]
+    WHERE s.[ReportType] = N''OceanImport''
+      AND s.[Status] = N''Open''
+      AND s.[IsDeleted] = 0
+      AND d.[FclSuggestionStatus] = N''None''
+      AND LTRIM(RTRIM(d.[CurrentStage])) = N''Inspection has been completed, and we are waiting for the inspection report to be Approved'';
+    ');
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261130090806_AddOceanImportFclSuggestion'
+)
+BEGIN
+    INSERT INTO [__EFMigrationsHistory] ([MigrationId], [ProductVersion])
+    VALUES (N'20261130090806_AddOceanImportFclSuggestion', N'10.0.12');
+END;
+
+COMMIT;
+GO
+
+BEGIN TRANSACTION;
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261130092957_UpgradeCustomsFinanceArrivalRelease'
+)
+BEGIN
+    ALTER TABLE [customs].[CustomsFinanceRequests] DROP CONSTRAINT [PK_CustomsFinanceRequests];
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261130092957_UpgradeCustomsFinanceArrivalRelease'
+)
+BEGIN
+    DROP INDEX [IX_CustomsFinanceRequests_Status_DeferredUntilDate] ON [customs].[CustomsFinanceRequests];
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261130092957_UpgradeCustomsFinanceArrivalRelease'
+)
+BEGIN
+    ALTER TABLE [customs].[CustomsFinanceRequests] DROP CONSTRAINT [CK_CustomsFinanceRequests_Status];
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261130092957_UpgradeCustomsFinanceArrivalRelease'
+)
+BEGIN
+    ALTER TABLE [customs].[CustomsFinanceRequests] ADD [Id] uniqueidentifier NULL;
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261130092957_UpgradeCustomsFinanceArrivalRelease'
+)
+BEGIN
+    ALTER TABLE [customs].[CustomsFinanceRequests] ADD [ItemName] nvarchar(150) NULL;
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261130092957_UpgradeCustomsFinanceArrivalRelease'
+)
+BEGIN
+    ALTER TABLE [customs].[CustomsFinanceRequests] ADD [Kind] nvarchar(20) NULL;
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261130092957_UpgradeCustomsFinanceArrivalRelease'
+)
+BEGIN
+    -- Wrapped in EXEC: columns are added earlier in this same batch (see note above).
+    EXEC(N'
+    UPDATE [customs].[CustomsFinanceRequests]
+    SET [Id] = NEWID()
+    WHERE [Id] IS NULL;
+
+    UPDATE [customs].[CustomsFinanceRequests]
+    SET [Kind] = N''Arrival''
+    WHERE [Kind] IS NULL OR [Kind] = N'''';
+
+    UPDATE [customs].[CustomsFinanceRequests]
+    SET [ItemName] = N''DTHC''
+    WHERE [ItemName] IS NULL;
+    ');
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261130092957_UpgradeCustomsFinanceArrivalRelease'
+)
+BEGIN
+    DECLARE @var3 nvarchar(max);
+    SELECT @var3 = QUOTENAME([d].[name])
+    FROM [sys].[default_constraints] [d]
+    INNER JOIN [sys].[columns] [c] ON [d].[parent_column_id] = [c].[column_id] AND [d].[parent_object_id] = [c].[object_id]
+    WHERE ([d].[parent_object_id] = OBJECT_ID(N'[customs].[CustomsFinanceRequests]') AND [c].[name] = N'Id');
+    IF @var3 IS NOT NULL EXEC(N'ALTER TABLE [customs].[CustomsFinanceRequests] DROP CONSTRAINT ' + @var3 + ';');
+    ALTER TABLE [customs].[CustomsFinanceRequests] ALTER COLUMN [Id] uniqueidentifier NOT NULL;
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261130092957_UpgradeCustomsFinanceArrivalRelease'
+)
+BEGIN
+    DECLARE @var4 nvarchar(max);
+    SELECT @var4 = QUOTENAME([d].[name])
+    FROM [sys].[default_constraints] [d]
+    INNER JOIN [sys].[columns] [c] ON [d].[parent_column_id] = [c].[column_id] AND [d].[parent_object_id] = [c].[object_id]
+    WHERE ([d].[parent_object_id] = OBJECT_ID(N'[customs].[CustomsFinanceRequests]') AND [c].[name] = N'Kind');
+    IF @var4 IS NOT NULL EXEC(N'ALTER TABLE [customs].[CustomsFinanceRequests] DROP CONSTRAINT ' + @var4 + ';');
+    ALTER TABLE [customs].[CustomsFinanceRequests] ALTER COLUMN [Kind] nvarchar(20) NOT NULL;
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261130092957_UpgradeCustomsFinanceArrivalRelease'
+)
+BEGIN
+    ALTER TABLE [customs].[CustomsFinanceRequests] ADD CONSTRAINT [PK_CustomsFinanceRequests] PRIMARY KEY ([Id]);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261130092957_UpgradeCustomsFinanceArrivalRelease'
+)
+BEGIN
+    CREATE TABLE [customs].[CustomsFinanceApprovalBatches] (
+        [Id] uniqueidentifier NOT NULL,
+        [ReferenceNumber] nvarchar(40) NOT NULL,
+        [Kind] nvarchar(20) NOT NULL,
+        [ApprovedAtUtc] datetime2 NOT NULL,
+        [ApprovedByUserId] nvarchar(128) NULL,
+        [ApprovedByName] nvarchar(200) NOT NULL,
+        [Note] nvarchar(500) NULL,
+        [ShipmentCount] int NOT NULL,
+        [TotalEgp] decimal(18,2) NULL,
+        [TotalEur] decimal(18,2) NULL,
+        [TotalUsd] decimal(18,2) NULL,
+        [ExtraTotalsJson] nvarchar(max) NULL,
+        CONSTRAINT [PK_CustomsFinanceApprovalBatches] PRIMARY KEY ([Id]),
+        CONSTRAINT [CK_CustomsFinanceApprovalBatches_Kind] CHECK ([Kind] IN ('Arrival', 'Release'))
+    );
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261130092957_UpgradeCustomsFinanceArrivalRelease'
+)
+BEGIN
+    CREATE TABLE [customs].[CustomsFinanceExtraAmounts] (
+        [Id] uniqueidentifier NOT NULL,
+        [FinanceRequestId] uniqueidentifier NOT NULL,
+        [CurrencyCode] nvarchar(10) NOT NULL,
+        [Amount] decimal(18,2) NOT NULL,
+        CONSTRAINT [PK_CustomsFinanceExtraAmounts] PRIMARY KEY ([Id]),
+        CONSTRAINT [CK_CustomsFinanceExtraAmounts_Amount] CHECK ([Amount] >= 0),
+        CONSTRAINT [FK_CustomsFinanceExtraAmounts_CustomsFinanceRequests_FinanceRequestId] FOREIGN KEY ([FinanceRequestId]) REFERENCES [customs].[CustomsFinanceRequests] ([Id]) ON DELETE CASCADE
+    );
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261130092957_UpgradeCustomsFinanceArrivalRelease'
+)
+BEGIN
+    CREATE TABLE [customs].[CustomsFinanceApprovalBatchItems] (
+        [Id] uniqueidentifier NOT NULL,
+        [BatchId] uniqueidentifier NOT NULL,
+        [ShipmentId] uniqueidentifier NOT NULL,
+        [ShipmentNumber] nvarchar(120) NULL,
+        [ClientId] uniqueidentifier NOT NULL,
+        [Mbl] nvarchar(120) NOT NULL,
+        [ShippingLine] nvarchar(200) NULL,
+        [ItemName] nvarchar(150) NULL,
+        [ReferenceDate] date NULL,
+        [Egp] decimal(18,2) NULL,
+        [Eur] decimal(18,2) NULL,
+        [Usd] decimal(18,2) NULL,
+        [ExtraAmountsJson] nvarchar(max) NULL,
+        CONSTRAINT [PK_CustomsFinanceApprovalBatchItems] PRIMARY KEY ([Id]),
+        CONSTRAINT [FK_CustomsFinanceApprovalBatchItems_CustomsFinanceApprovalBatches_BatchId] FOREIGN KEY ([BatchId]) REFERENCES [customs].[CustomsFinanceApprovalBatches] ([Id]) ON DELETE CASCADE
+    );
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261130092957_UpgradeCustomsFinanceArrivalRelease'
+)
+BEGIN
+    CREATE INDEX [IX_CustomsFinanceRequests_Kind_Status_DeferredUntilDate] ON [customs].[CustomsFinanceRequests] ([Kind], [Status], [DeferredUntilDate]);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261130092957_UpgradeCustomsFinanceArrivalRelease'
+)
+BEGIN
+    CREATE UNIQUE INDEX [UX_CustomsFinanceRequests_ShipmentId_Kind] ON [customs].[CustomsFinanceRequests] ([ShipmentId], [Kind]);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261130092957_UpgradeCustomsFinanceArrivalRelease'
+)
+BEGIN
+    EXEC(N'ALTER TABLE [customs].[CustomsFinanceRequests] ADD CONSTRAINT [CK_CustomsFinanceRequests_Kind] CHECK ([Kind] IN (''Arrival'', ''Release''))');
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261130092957_UpgradeCustomsFinanceArrivalRelease'
+)
+BEGIN
+    EXEC(N'ALTER TABLE [customs].[CustomsFinanceRequests] ADD CONSTRAINT [CK_CustomsFinanceRequests_Status] CHECK ([Status] IN (''Pending'', ''Approved'', ''Deferred'', ''OnHold'', ''Draft'', ''Disbursed''))');
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261130092957_UpgradeCustomsFinanceArrivalRelease'
+)
+BEGIN
+    CREATE INDEX [IX_CustomsFinanceApprovalBatches_Kind_ApprovedAtUtc] ON [customs].[CustomsFinanceApprovalBatches] ([Kind], [ApprovedAtUtc]);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261130092957_UpgradeCustomsFinanceArrivalRelease'
+)
+BEGIN
+    CREATE UNIQUE INDEX [UX_CustomsFinanceApprovalBatches_ReferenceNumber] ON [customs].[CustomsFinanceApprovalBatches] ([ReferenceNumber]);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261130092957_UpgradeCustomsFinanceArrivalRelease'
+)
+BEGIN
+    CREATE INDEX [IX_CustomsFinanceApprovalBatchItems_BatchId] ON [customs].[CustomsFinanceApprovalBatchItems] ([BatchId]);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261130092957_UpgradeCustomsFinanceArrivalRelease'
+)
+BEGIN
+    CREATE INDEX [IX_CustomsFinanceApprovalBatchItems_ShipmentId] ON [customs].[CustomsFinanceApprovalBatchItems] ([ShipmentId]);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261130092957_UpgradeCustomsFinanceArrivalRelease'
+)
+BEGIN
+    CREATE UNIQUE INDEX [UX_CustomsFinanceExtraAmounts_FinanceRequestId_CurrencyCode] ON [customs].[CustomsFinanceExtraAmounts] ([FinanceRequestId], [CurrencyCode]);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261130092957_UpgradeCustomsFinanceArrivalRelease'
+)
+BEGIN
+    INSERT INTO [__EFMigrationsHistory] ([MigrationId], [ProductVersion])
+    VALUES (N'20261130092957_UpgradeCustomsFinanceArrivalRelease', N'10.0.12');
+END;
+
+COMMIT;
+GO
+
+BEGIN TRANSACTION;
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261130114604_UpdateCustomsClearanceAndCertificationTypes'
+)
+BEGIN
+    ALTER TABLE [customs].[OceanImportDetails] DROP CONSTRAINT [CK_OceanImportDetails_ClearanceType];
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261130114604_UpdateCustomsClearanceAndCertificationTypes'
+)
+BEGIN
+    ALTER TABLE [customs].[OceanExportDetails] DROP CONSTRAINT [CK_OceanExportDetails_ClearanceType];
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261130114604_UpdateCustomsClearanceAndCertificationTypes'
+)
+BEGIN
+    ALTER TABLE [customs].[OceanExportDetails] DROP CONSTRAINT [CK_OceanExportDetails_CustomsArea];
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261130114604_UpdateCustomsClearanceAndCertificationTypes'
+)
+BEGIN
+    DECLARE @var5 nvarchar(max);
+    SELECT @var5 = QUOTENAME([d].[name])
+    FROM [sys].[default_constraints] [d]
+    INNER JOIN [sys].[columns] [c] ON [d].[parent_column_id] = [c].[column_id] AND [d].[parent_object_id] = [c].[object_id]
+    WHERE ([d].[parent_object_id] = OBJECT_ID(N'[customs].[OceanImportDetails]') AND [c].[name] = N'ClearanceType');
+    IF @var5 IS NOT NULL EXEC(N'ALTER TABLE [customs].[OceanImportDetails] DROP CONSTRAINT ' + @var5 + ';');
+    ALTER TABLE [customs].[OceanImportDetails] ALTER COLUMN [ClearanceType] nvarchar(40) NOT NULL;
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261130114604_UpdateCustomsClearanceAndCertificationTypes'
+)
+BEGIN
+    UPDATE [customs].[OceanImportDetails] SET [ClearanceType] = 'Final' WHERE [ClearanceType] = 'Import';
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261130114604_UpdateCustomsClearanceAndCertificationTypes'
+)
+BEGIN
+    EXEC(N'ALTER TABLE [customs].[OceanImportDetails] ADD CONSTRAINT [CK_OceanImportDetails_ClearanceType] CHECK ([ClearanceType] IN (''Final'', ''Transit'', ''Drawback'', ''TemporaryAdmission'', ''Personal'', ''Exemptions'', ''CustomsSuspense'', ''RepairAndReturn'', ''DisplayAndReturn''))');
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261130114604_UpdateCustomsClearanceAndCertificationTypes'
+)
+BEGIN
+    EXEC sp_rename N'[customs].[OceanExportDetails].[ClearanceType]', N'CertificationType', 'COLUMN';
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261130114604_UpdateCustomsClearanceAndCertificationTypes'
+)
+BEGIN
+    ALTER TABLE [customs].[OceanExportDetails] ADD [ClearanceType] nvarchar(40) NOT NULL DEFAULT N'Final';
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261130114604_UpdateCustomsClearanceAndCertificationTypes'
+)
+BEGIN
+    DECLARE @var6 nvarchar(max);
+    SELECT @var6 = QUOTENAME([d].[name])
+    FROM [sys].[default_constraints] [d]
+    INNER JOIN [sys].[columns] [c] ON [d].[parent_column_id] = [c].[column_id] AND [d].[parent_object_id] = [c].[object_id]
+    WHERE ([d].[parent_object_id] = OBJECT_ID(N'[customs].[OceanExportDetails]') AND [c].[name] = N'ClearanceType');
+    IF @var6 IS NOT NULL EXEC(N'ALTER TABLE [customs].[OceanExportDetails] DROP CONSTRAINT ' + @var6 + ';');
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261130114604_UpdateCustomsClearanceAndCertificationTypes'
+)
+BEGIN
+    EXEC(N'ALTER TABLE [customs].[OceanExportDetails] ADD CONSTRAINT [CK_OceanExportDetails_CertificationType] CHECK ([CertificationType] IN (''Certificate'', ''Bosla''))');
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261130114604_UpdateCustomsClearanceAndCertificationTypes'
+)
+BEGIN
+    EXEC(N'ALTER TABLE [customs].[OceanExportDetails] ADD CONSTRAINT [CK_OceanExportDetails_ClearanceType] CHECK ([ClearanceType] IN (''Final'', ''Transit'', ''Drawback'', ''TemporaryAdmission'', ''Personal'', ''Exemptions'', ''CustomsSuspense'', ''RepairAndReturn'', ''DisplayAndReturn''))');
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261130114604_UpdateCustomsClearanceAndCertificationTypes'
+)
+BEGIN
+    EXEC(N'ALTER TABLE [customs].[OceanExportDetails] ADD CONSTRAINT [CK_OceanExportDetails_CustomsArea] CHECK ([CertificationType] = ''Bosla'' OR ([CertificationType] = ''Certificate'' AND ([CustomsArea] IS NULL OR [CustomsArea] = '''')))');
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261130114604_UpdateCustomsClearanceAndCertificationTypes'
+)
+BEGIN
+    INSERT INTO [__EFMigrationsHistory] ([MigrationId], [ProductVersion])
+    VALUES (N'20261130114604_UpdateCustomsClearanceAndCertificationTypes', N'10.0.12');
+END;
+
+COMMIT;
+GO
+
+BEGIN TRANSACTION;
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261130140308_AddCustomsShipmentCreatedBy'
+)
+BEGIN
+    ALTER TABLE [customs].[CustomsShipments] ADD [CreatedByName] nvarchar(200) NULL;
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261130140308_AddCustomsShipmentCreatedBy'
+)
+BEGIN
+    ALTER TABLE [customs].[CustomsShipments] ADD [CreatedByUserId] nvarchar(128) NULL;
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261130140308_AddCustomsShipmentCreatedBy'
+)
+BEGIN
+    CREATE INDEX [IX_CustomsShipments_IsDeleted_ReportType_Status_CreatedByUserId] ON [customs].[CustomsShipments] ([IsDeleted], [ReportType], [Status], [CreatedByUserId]);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261130140308_AddCustomsShipmentCreatedBy'
+)
+BEGIN
+    INSERT INTO [__EFMigrationsHistory] ([MigrationId], [ProductVersion])
+    VALUES (N'20261130140308_AddCustomsShipmentCreatedBy', N'10.0.12');
+END;
+
+COMMIT;
+GO
+
+BEGIN TRANSACTION;
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261130150000_RenameTemporaryAdmissionClearanceType'
+)
+BEGIN
+    ALTER TABLE [customs].[OceanImportDetails] DROP CONSTRAINT [CK_OceanImportDetails_ClearanceType];
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261130150000_RenameTemporaryAdmissionClearanceType'
+)
+BEGIN
+    ALTER TABLE [customs].[OceanExportDetails] DROP CONSTRAINT [CK_OceanExportDetails_ClearanceType];
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261130150000_RenameTemporaryAdmissionClearanceType'
+)
+BEGIN
+    UPDATE [customs].[OceanImportDetails] SET [ClearanceType] = 'Temporary' WHERE [ClearanceType] = 'TemporaryAdmission';
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261130150000_RenameTemporaryAdmissionClearanceType'
+)
+BEGIN
+    UPDATE [customs].[OceanExportDetails] SET [ClearanceType] = 'Temporary' WHERE [ClearanceType] = 'TemporaryAdmission';
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261130150000_RenameTemporaryAdmissionClearanceType'
+)
+BEGIN
+    EXEC(N'ALTER TABLE [customs].[OceanImportDetails] ADD CONSTRAINT [CK_OceanImportDetails_ClearanceType] CHECK ([ClearanceType] IN (''Final'', ''Transit'', ''Drawback'', ''Temporary'', ''Personal'', ''Exemptions'', ''CustomsSuspense'', ''RepairAndReturn'', ''DisplayAndReturn''))');
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261130150000_RenameTemporaryAdmissionClearanceType'
+)
+BEGIN
+    EXEC(N'ALTER TABLE [customs].[OceanExportDetails] ADD CONSTRAINT [CK_OceanExportDetails_ClearanceType] CHECK ([ClearanceType] IN (''Final'', ''Transit'', ''Drawback'', ''Temporary'', ''Personal'', ''Exemptions'', ''CustomsSuspense'', ''RepairAndReturn'', ''DisplayAndReturn''))');
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261130150000_RenameTemporaryAdmissionClearanceType'
+)
+BEGIN
+    INSERT INTO [__EFMigrationsHistory] ([MigrationId], [ProductVersion])
+    VALUES (N'20261130150000_RenameTemporaryAdmissionClearanceType', N'10.0.12');
+END;
+
+COMMIT;
+GO
+
