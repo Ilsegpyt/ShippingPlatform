@@ -22,7 +22,9 @@ public sealed class CreateContactInquiryCommandValidator
 
         RuleFor(x => x.Phone)
             .NotEmpty()
-            .MaximumLength(30);
+            .MaximumLength(30)
+            .Matches(@"\A[+]?[0-9]+\z")
+            .WithMessage("Please enter a valid phone number.");
 
         RuleFor(x => x.Service)
             .NotEmpty()

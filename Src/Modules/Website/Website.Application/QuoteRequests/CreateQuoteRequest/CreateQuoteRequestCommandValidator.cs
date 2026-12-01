@@ -27,9 +27,10 @@ public sealed class CreateQuoteRequestCommandValidator
             .NotEmpty()
             .MaximumLength(10);
 
-        RuleFor(x => x.Phone)
+        RuleFor(x => x.CountryCode)
             .NotEmpty()
-            .MaximumLength(30);
+            .Matches(@"\A[+]?[1-9][0-9]{0,2}\z")
+            .WithMessage("Please enter a valid country code.");
 
         RuleFor(x => x.Email)
             .NotEmpty()

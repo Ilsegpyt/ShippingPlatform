@@ -1,4 +1,5 @@
-﻿using System.Text.RegularExpressions;
+﻿using System.Text.Json;
+using System.Text.RegularExpressions;
 
 namespace Content.Application.Content;
 
@@ -16,26 +17,48 @@ public static class ContentImageHelper
         // Include the featured image if it belongs to our uploads folder.
         AddLocalImageUrl(imageUrls, featuredImage);
 
-        // Extract image sources from the HTML body and ordered Page JSON.
-        foreach (var html in new[] { body, pageContentOrder })
+        // TipTap stores <img> markup in HTML strings. When this HTML is
+        // serialized inside PageContentOrder JSON, quotes are escaped; scan
+        // decoded JSON string values rather than the raw JSON representation.
+        ExtractHtmlImages(imageUrls, body);
+        if (!string.IsNullOrWhiteSpace(pageContentOrder))
         {
-            if (string.IsNullOrWhiteSpace(html))
-                continue;
-
-            var matches = Regex.Matches(
-                html,
-                """src\s*=\s*["']([^"']+)["']""",
-                RegexOptions.IgnoreCase);
-
-            foreach (Match match in matches)
+            try
             {
-                AddLocalImageUrl(
-                    imageUrls,
-                    match.Groups[1].Value);
+                using var document = JsonDocument.Parse(pageContentOrder);
+                VisitJson(document.RootElement, imageUrls);
+            }
+            catch (JsonException)
+            {
+                // Preserve legacy support for content that is plain HTML.
+                ExtractHtmlImages(imageUrls, pageContentOrder);
             }
         }
 
         return imageUrls;
+    }
+
+    private static void VisitJson(JsonElement element, HashSet<string> urls)
+    {
+        switch (element.ValueKind)
+        {
+            case JsonValueKind.Object:
+                foreach (var property in element.EnumerateObject()) VisitJson(property.Value, urls);
+                break;
+            case JsonValueKind.Array:
+                foreach (var child in element.EnumerateArray()) VisitJson(child, urls);
+                break;
+            case JsonValueKind.String:
+                ExtractHtmlImages(urls, element.GetString());
+                break;
+        }
+    }
+
+    private static void ExtractHtmlImages(HashSet<string> urls, string? html)
+    {
+        if (string.IsNullOrWhiteSpace(html)) return;
+        var matches = Regex.Matches(html, """src\s*=\s*["']([^"']+)["']""", RegexOptions.IgnoreCase);
+        foreach (Match match in matches) AddLocalImageUrl(urls, match.Groups[1].Value);
     }
 
     // Accepts only images stored directly inside /uploads/content/.

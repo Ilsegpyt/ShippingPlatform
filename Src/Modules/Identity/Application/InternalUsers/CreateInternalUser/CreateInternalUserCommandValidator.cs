@@ -9,6 +9,11 @@ public sealed class CreateInternalUserValidator
 {
     public CreateInternalUserValidator()
     {
+        RuleFor(x => x.Phone)
+            .Matches(@"\A[+]?[0-9]+\z")
+            .WithMessage("Please enter a valid phone number.")
+            .When(x => !string.IsNullOrEmpty(x.Phone));
+            
         RuleFor(x => x.Name)
             .NotEmpty()
             .MaximumLength(100);
