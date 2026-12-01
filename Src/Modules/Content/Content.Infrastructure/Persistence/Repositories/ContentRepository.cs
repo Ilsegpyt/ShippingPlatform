@@ -68,7 +68,8 @@ public sealed class ContentRepository : IContentRepository
             .Select(x => new
             {
                 x.FeaturedImage,
-                x.Body
+                x.Body,
+                x.PageContentOrder //مهند
             })
             .ToListAsync(ct);
 
@@ -86,6 +87,23 @@ public sealed class ContentRepository : IContentRepository
             {
                 return true;
             }
+
+            // مهند ضاف اللي تحت
+            // Protect images referenced inside structured Page content.
+// A conservative check is intentional: a false match keeps
+// a file, whereas a missed reference could delete it.
+if (!string.IsNullOrWhiteSpace(content.PageContentOrder))
+{
+    var normalizedPageContent = content.PageContentOrder
+        .Replace("\\/", "/");
+
+    if (normalizedPageContent.Contains(
+        targetImage,
+        StringComparison.OrdinalIgnoreCase))
+    {
+        return true;
+    }
+}
 
             // Extract image URLs from the HTML body.
             if (string.IsNullOrWhiteSpace(content.Body))

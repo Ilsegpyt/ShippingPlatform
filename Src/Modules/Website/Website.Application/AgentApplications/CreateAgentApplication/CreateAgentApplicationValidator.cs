@@ -34,11 +34,14 @@ public sealed class CreateAgentApplicationCommandValidator
 
         RuleFor(x => x.CountryCode)
             .NotEmpty()
-            .MaximumLength(10);
+            .Matches(@"\A[+]?[1-9][0-9]{0,2}\z")
+            .WithMessage("Please enter a valid country code.");
 
         RuleFor(x => x.Phone)
             .NotEmpty()
-            .MaximumLength(30);
+            .MaximumLength(30)
+            .Matches(@"\A[+]?[0-9]+\z")
+            .WithMessage("Please enter a valid phone number.");
 
         RuleFor(x => x.MainIndustry)
             .NotEmpty()

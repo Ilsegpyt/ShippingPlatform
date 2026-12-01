@@ -22,7 +22,9 @@ public sealed class UpdateCustomerProfileCommandValidator
 
         RuleFor(x => x.OwnerPhone)
             .NotEmpty()
-            .WithMessage("Owner phone is required.");
+            .WithMessage("Owner phone is required.")
+            .Matches(@"\A[+]?[0-9]+\z")
+            .WithMessage("Please enter a valid phone number.");
 
         RuleFor(x => x.Industry)
             .MaximumLength(100)

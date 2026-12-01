@@ -23,8 +23,9 @@ public sealed class RegisterCustomerCommandValidator
             .NotEmpty()
             .WithMessage("Owner phone is required.")
             .MaximumLength(50)
-            .WithMessage("Owner phone must not exceed 50 characters.");
-
+            .WithMessage("Owner phone must not exceed 50 characters.")
+            .Matches(@"\A[+]?[0-9]+\z")
+            .WithMessage("Please enter a valid phone number.");
         RuleFor(x => x.OwnerEmail)
             .NotEmpty()
             .WithMessage("Owner email is required.")

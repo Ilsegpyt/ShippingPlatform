@@ -1,5 +1,6 @@
 ﻿
-using System.Text.Json;
+using Content.Application.Content;
+
 using FluentValidation;
 using Content.Domain.Entities;
 
@@ -8,11 +9,6 @@ namespace Content.Application.Content.UpdateContent;
 public sealed class UpdateContentCommandValidator
     : AbstractValidator<UpdateContentCommand>
 {
-    private static readonly JsonDocumentOptions JsonOptions = new()
-    {
-        MaxDepth = 32
-    };
-
     public UpdateContentCommandValidator()
     {
         RuleFor(x => x.Id)
@@ -81,13 +77,18 @@ public sealed class UpdateContentCommandValidator
             RuleFor(x => x.PageContentOrder)
                 .NotEmpty()
                 .WithMessage("Page content order is required.")
-                .Must(HasValidPageStructure)
+                .Must(PageContentOrderValidator.IsValid)
                 .WithMessage(
-                    "Page content order must contain at least one Section, every Section must have a title, and all content types must be supported.");
+                "Page content order must be a valid supported page structure (version 1 or 2).");
 
-            RuleFor(x => x.FeaturedImage)
-                .Empty()
-                .WithMessage("Page content cannot have a featured image.");
+            // RuleFor(x => x.FeaturedImage)
+            //     .Empty()
+            //     .WithMessage("Page content cannot have a featured image.");
+
+            // Pages may use FeaturedImage as their public website hero.
+            // MaximumLength(1000) is validated globally above.
+
+            //مهند
 
             RuleFor(x => x.LinkUrl)
                 .Empty()
@@ -144,9 +145,8 @@ public sealed class UpdateContentCommandValidator
                 .Empty()
                 .WithMessage("Link content cannot have a body.");
 
-            RuleFor(x => x.FeaturedImage)
-                .Empty()
-                .WithMessage("Link content cannot have a featured image.");
+            // Link items may optionally carry a custom Hero image.
+            // The global MaximumLength(1000) rule still applies.
 
             RuleFor(x => x.LinkUrl)
                 .NotEmpty()
@@ -168,158 +168,5 @@ public sealed class UpdateContentCommandValidator
                 .Empty()
                 .WithMessage("Link content cannot have page content order.");
         });
-    }
-
-    private static bool HasValidPageStructure(string? json)
-    {
-        if (string.IsNullOrWhiteSpace(json))
-            return false;
-
-        try
-        {
-            using var document = JsonDocument.Parse(json, JsonOptions);
-
-            var root = document.RootElement;
-
-            if (root.ValueKind != JsonValueKind.Object)
-                return false;
-
-            if (!root.TryGetProperty("version", out var version)
-                || version.ValueKind != JsonValueKind.Number
-                || !version.TryGetInt32(out var versionNumber)
-                || versionNumber != 1)
-            {
-                return false;
-            }
-
-            if (!root.TryGetProperty("items", out var items)
-                || items.ValueKind != JsonValueKind.Array)
-            {
-                return false;
-            }
-
-            var sectionCount = 0;
-
-            foreach (var item in items.EnumerateArray())
-            {
-                if (item.ValueKind != JsonValueKind.Object
-                    || !HasValidId(item)
-                    || !TryGetString(item, "type", out var type))
-                {
-                    return false;
-                }
-
-                switch (type)
-                {
-                    case "Section":
-                        sectionCount++;
-
-
-                        if (!TryGetString(item, "title", out var sectionTitle)
-                            || string.IsNullOrWhiteSpace(sectionTitle))
-                        {
-                            return false;
-                        }
-
-                        if (!HasValidChildren(
-                                item,
-                                "items",
-                                "CardText",
-                                "HighlightText",
-                                "ClosingText"))
-                        {
-                            return false;
-                        }
-
-                        break;
-
-                    case "PageHighlights":
-                        if (!HasValidChildren(
-                                item,
-                                "items",
-                                "HighlightText"))
-                        {
-                            return false;
-                        }
-
-                        break;
-
-                    case "PageClosings":
-                        if (!HasValidChildren(
-                                item,
-                                "items",
-                                "ClosingText"))
-                        {
-                            return false;
-                        }
-
-                        break;
-
-                    default:
-                        return false;
-                }
-            }
-
-            return sectionCount >= 1;
-        }
-        catch (JsonException)
-        {
-            return false;
-        }
-    }
-
-    private static bool HasValidChildren(
-        JsonElement parent,
-        string propertyName,
-        params string[] allowedTypes)
-    {
-        if (!parent.TryGetProperty(propertyName, out var children)
-            || children.ValueKind != JsonValueKind.Array)
-        {
-            return false;
-        }
-
-        foreach (var child in children.EnumerateArray())
-        {
-            if (child.ValueKind != JsonValueKind.Object
-                || !HasValidId(child)
-                || !TryGetString(child, "type", out var type)
-                || !allowedTypes.Contains(type))
-            {
-                return false;
-            }
-
-            if (!child.TryGetProperty("text", out var text)
-                || text.ValueKind != JsonValueKind.String)
-            {
-                return false;
-            }
-        }
-
-        return true;
-    }
-
-    private static bool HasValidId(JsonElement element)
-    {
-        return TryGetString(element, "id", out var id)
-            && !string.IsNullOrWhiteSpace(id);
-    }
-
-    private static bool TryGetString(
-        JsonElement element,
-        string propertyName,
-        out string value)
-    {
-        value = string.Empty;
-
-        if (!element.TryGetProperty(propertyName, out var property)
-            || property.ValueKind != JsonValueKind.String)
-        {
-            return false;
-        }
-
-        value = property.GetString() ?? string.Empty;
-
-        return true;
     }
 }
