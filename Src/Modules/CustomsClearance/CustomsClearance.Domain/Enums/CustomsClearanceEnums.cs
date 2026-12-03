@@ -103,13 +103,26 @@ public static class CustomsReleaseStage
     public const string PricingCompleted =
         "Customs Pricing has been completed, and customs duties are pending approval.";
 
+    public const string AwaitingClientConfirmation = "Awaiting Client's Confirmation of Customs Duties";
+
+    public const string DutiesPaid = "The Duties have been Paid & Waiting for Release the Cargo";
+
     public static readonly string[] Qualifying =
     [
         OceanImportStage.InspectionReportPending,
         "Under Customs Pricing Procedures",
         PricingCompleted,
-        "Awaiting Client's Confirmation of Customs Duties",
-        "The Duties have been Paid & Waiting for Release the Cargo",
+        AwaitingClientConfirmation,
+        DutiesPaid,
         OceanImportStage.PortReleasePending,
+    ];
+
+    // Release Request tab (no decision yet): once pricing is completed the shipment stays
+    // in Request while it moves on to the client-confirmation / duties-paid stages.
+    public static readonly string[] Request =
+    [
+        PricingCompleted,
+        AwaitingClientConfirmation,
+        DutiesPaid,
     ];
 }

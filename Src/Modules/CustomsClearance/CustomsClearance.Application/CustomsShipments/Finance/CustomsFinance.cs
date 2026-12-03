@@ -14,7 +14,7 @@ namespace CustomsClearance.Application.CustomsShipments.Finance;
 //   Excluded : OnHold, or Deferred with DeferredUntilDate > Today
 // Release:
 //   Forecast : AtaDate <= Today <= AtaDate + 15 and CurrentStage is one of CustomsReleaseStage.Qualifying
-//   Request  : (no decision and CurrentStage = PricingCompleted) or Pending or Deferred with DeferredUntilDate <= Today
+//   Request  : (no decision and CurrentStage in CustomsReleaseStage.Request: PricingCompleted / AwaitingClientConfirmation / DutiesPaid) or Pending or Deferred with DeferredUntilDate <= Today
 //   Approved / Excluded : as Arrival
 // Disbursed requests have left Approved Requests into an approval batch (History).
 public enum CustomsFinanceTab

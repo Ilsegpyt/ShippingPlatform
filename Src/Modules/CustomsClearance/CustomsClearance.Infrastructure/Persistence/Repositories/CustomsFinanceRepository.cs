@@ -10,6 +10,7 @@ public sealed class CustomsFinanceRepository(CustomsClearanceDbContext dbContext
     : ICustomsFinanceRepository
 {
     private static readonly string[] ReleaseStages = CustomsReleaseStage.Qualifying.ToArray();
+    private static readonly string[] RequestStages = CustomsReleaseStage.Request.ToArray();
 
     private sealed class Source
     {
@@ -331,7 +332,6 @@ public sealed class CustomsFinanceRepository(CustomsClearanceDbContext dbContext
             // Qualifies by a release stage, or (Blue / Green track) from the day after ATA without any stage.
             var windowStart = today.AddDays(-CustomsFinanceWindow.ForecastDays);
             var yesterday = today.AddDays(-1);
-            const string pricingCompleted = CustomsReleaseStage.PricingCompleted;
             const string blue = OceanImportTrack.Blue;
             const string green = OceanImportTrack.Green;
 
@@ -343,7 +343,7 @@ public sealed class CustomsFinanceRepository(CustomsClearanceDbContext dbContext
                      (x.AtaDate <= yesterday && (x.Track == blue || x.Track == green)))),
                 CustomsFinanceTab.Request => query.Where(x =>
                     ((x.Finance == null || x.Finance.Status == CustomsFinanceStatus.Draft) &&
-                     x.CurrentStage != null && x.CurrentStage.Trim() == pricingCompleted) ||
+                     x.CurrentStage != null && RequestStages.Contains(x.CurrentStage.Trim())) ||
                     (x.Finance != null && x.Finance.Status == CustomsFinanceStatus.Pending) ||
                     (x.Finance != null && x.Finance.Status == CustomsFinanceStatus.Deferred && x.Finance.DeferredUntilDate <= today)),
                 _ => query.Where(_ => false),
