@@ -1594,3 +1594,193 @@ END;
 COMMIT;
 GO
 
+
+
+/* ===========================================================================
+   Added by update-db-scripts.ps1: 2026-12-03 15:45:32
+   =========================================================================== */
+
+BEGIN TRANSACTION;
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261202145923_CustomsDetailsIsDeletedForReuse'
+)
+BEGIN
+    DROP INDEX [UX_OceanImportDetails_AcidNumber] ON [customs].[OceanImportDetails];
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261202145923_CustomsDetailsIsDeletedForReuse'
+)
+BEGIN
+    DROP INDEX [UX_OceanImportDetails_Hbl] ON [customs].[OceanImportDetails];
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261202145923_CustomsDetailsIsDeletedForReuse'
+)
+BEGIN
+    DROP INDEX [UX_OceanImportDetails_Mbl] ON [customs].[OceanImportDetails];
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261202145923_CustomsDetailsIsDeletedForReuse'
+)
+BEGIN
+    DROP INDEX [UX_OceanExportDetails_BookingNumber] ON [customs].[OceanExportDetails];
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261202145923_CustomsDetailsIsDeletedForReuse'
+)
+BEGIN
+    DROP INDEX [UX_OceanExportDetails_CommercialInvoiceNumber] ON [customs].[OceanExportDetails];
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261202145923_CustomsDetailsIsDeletedForReuse'
+)
+BEGIN
+    DROP INDEX [UX_DomesticImportDetails_CommercialInvoiceNumber] ON [customs].[DomesticImportDetails];
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261202145923_CustomsDetailsIsDeletedForReuse'
+)
+BEGIN
+    ALTER TABLE [customs].[OceanImportDetails] ADD [IsDeleted] bit NOT NULL DEFAULT CAST(0 AS bit);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261202145923_CustomsDetailsIsDeletedForReuse'
+)
+BEGIN
+    ALTER TABLE [customs].[OceanExportDetails] ADD [IsDeleted] bit NOT NULL DEFAULT CAST(0 AS bit);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261202145923_CustomsDetailsIsDeletedForReuse'
+)
+BEGIN
+    ALTER TABLE [customs].[DomesticImportDetails] ADD [IsDeleted] bit NOT NULL DEFAULT CAST(0 AS bit);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261202145923_CustomsDetailsIsDeletedForReuse'
+)
+BEGIN
+
+    UPDATE d SET d.IsDeleted = 1 FROM customs.OceanImportDetails d
+        INNER JOIN customs.CustomsShipments s ON s.Id = d.ShipmentId WHERE s.IsDeleted = 1;
+    UPDATE d SET d.IsDeleted = 1 FROM customs.OceanExportDetails d
+        INNER JOIN customs.CustomsShipments s ON s.Id = d.ShipmentId WHERE s.IsDeleted = 1;
+    UPDATE d SET d.IsDeleted = 1 FROM customs.DomesticImportDetails d
+        INNER JOIN customs.CustomsShipments s ON s.Id = d.ShipmentId WHERE s.IsDeleted = 1;
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261202145923_CustomsDetailsIsDeletedForReuse'
+)
+BEGIN
+    EXEC(N'CREATE UNIQUE INDEX [UX_OceanImportDetails_AcidNumber] ON [customs].[OceanImportDetails] ([AcidNumber]) WHERE [IsDeleted] = 0 AND [AcidNumber] IS NOT NULL AND [AcidNumber] <> ''''');
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261202145923_CustomsDetailsIsDeletedForReuse'
+)
+BEGIN
+    EXEC(N'CREATE UNIQUE INDEX [UX_OceanImportDetails_Hbl] ON [customs].[OceanImportDetails] ([Hbl]) WHERE [IsDeleted] = 0 AND [Hbl] IS NOT NULL AND [Hbl] <> ''''');
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261202145923_CustomsDetailsIsDeletedForReuse'
+)
+BEGIN
+    EXEC(N'CREATE UNIQUE INDEX [UX_OceanImportDetails_Mbl] ON [customs].[OceanImportDetails] ([Mbl]) WHERE [IsDeleted] = 0 AND [Mbl] IS NOT NULL AND [Mbl] <> ''''');
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261202145923_CustomsDetailsIsDeletedForReuse'
+)
+BEGIN
+    EXEC(N'CREATE UNIQUE INDEX [UX_OceanExportDetails_BookingNumber] ON [customs].[OceanExportDetails] ([BookingNumber]) WHERE [IsDeleted] = 0 AND [BookingNumber] IS NOT NULL AND [BookingNumber] <> ''''');
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261202145923_CustomsDetailsIsDeletedForReuse'
+)
+BEGIN
+    EXEC(N'CREATE UNIQUE INDEX [UX_OceanExportDetails_CommercialInvoiceNumber] ON [customs].[OceanExportDetails] ([CommercialInvoiceNumber]) WHERE [IsDeleted] = 0 AND [CommercialInvoiceNumber] IS NOT NULL AND [CommercialInvoiceNumber] <> ''''');
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261202145923_CustomsDetailsIsDeletedForReuse'
+)
+BEGIN
+    EXEC(N'CREATE UNIQUE INDEX [UX_DomesticImportDetails_CommercialInvoiceNumber] ON [customs].[DomesticImportDetails] ([CommercialInvoiceNumber]) WHERE [IsDeleted] = 0 AND [CommercialInvoiceNumber] IS NOT NULL AND [CommercialInvoiceNumber] <> ''''');
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261202145923_CustomsDetailsIsDeletedForReuse'
+)
+BEGIN
+    INSERT INTO [__EFMigrationsHistory] ([MigrationId], [ProductVersion])
+    VALUES (N'20261202145923_CustomsDetailsIsDeletedForReuse', N'10.0.12');
+END;
+
+COMMIT;
+GO
+
+BEGIN TRANSACTION;
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261203134302_RemoveCustomsFinanceOnHold'
+)
+BEGIN
+    ALTER TABLE [customs].[CustomsFinanceRequests] DROP CONSTRAINT [CK_CustomsFinanceRequests_Status];
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261203134302_RemoveCustomsFinanceOnHold'
+)
+BEGIN
+    UPDATE [customs].[CustomsFinanceRequests] SET [Status] = 'Pending', [DeferredUntilDate] = NULL, [Note] = NULL, [UpdatedAtUtc] = SYSUTCDATETIME() WHERE [Status] = 'OnHold';
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261203134302_RemoveCustomsFinanceOnHold'
+)
+BEGIN
+    EXEC(N'ALTER TABLE [customs].[CustomsFinanceRequests] ADD CONSTRAINT [CK_CustomsFinanceRequests_Status] CHECK ([Status] IN (''Pending'', ''Approved'', ''Deferred'', ''Draft'', ''Disbursed''))');
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261203134302_RemoveCustomsFinanceOnHold'
+)
+BEGIN
+    INSERT INTO [__EFMigrationsHistory] ([MigrationId], [ProductVersion])
+    VALUES (N'20261203134302_RemoveCustomsFinanceOnHold', N'10.0.12');
+END;
+
+COMMIT;
+GO
+

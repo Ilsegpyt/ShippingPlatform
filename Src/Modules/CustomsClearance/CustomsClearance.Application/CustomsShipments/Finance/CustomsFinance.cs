@@ -11,7 +11,7 @@ namespace CustomsClearance.Application.CustomsShipments.Finance;
 //   Forecast : Today <= EtaDate <= Today + 15
 //   Request  : (no decision and EtaDate = Today + 1) or Pending (restored) or Deferred with DeferredUntilDate <= Today
 //   Approved : Approved
-//   Excluded : OnHold, or Deferred with DeferredUntilDate > Today
+//   Excluded : Deferred with DeferredUntilDate > Today
 // Release:
 //   Forecast : AtaDate <= Today <= AtaDate + 15 and CurrentStage is one of CustomsReleaseStage.Qualifying
 //   Request  : (no decision and CurrentStage in CustomsReleaseStage.Request: PricingCompleted / AwaitingClientConfirmation / DutiesPaid) or Pending or Deferred with DeferredUntilDate <= Today
@@ -25,10 +25,10 @@ public enum CustomsFinanceTab
     Excluded = 4
 }
 
+// Defer is the only exclude mode (OnHold = 2 was removed; do not reuse).
 public enum CustomsFinanceExcludeMode
 {
-    Defer = 1,
-    OnHold = 2
+    Defer = 1
 }
 
 public static class CustomsFinanceWindow

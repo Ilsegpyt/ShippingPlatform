@@ -66,6 +66,11 @@ public sealed class UpdateCustomsShipmentCommandValidator
             RuleFor(x => x.OceanImportDetails!.EtaDate)
                 .NotEmpty();
 
+            RuleFor(x => x.OceanImportDetails!.ClearanceType)
+                .IsInEnum()
+                .When(x => x.OceanImportDetails!.ClearanceType is not null)
+                .WithMessage("Select a valid clearance type.");
+
             RuleFor(x => x.OceanImportDetails!.FreeTime)
                 .GreaterThanOrEqualTo(0)
                 .When(x => x.OceanImportDetails!.FreeTime is not null);

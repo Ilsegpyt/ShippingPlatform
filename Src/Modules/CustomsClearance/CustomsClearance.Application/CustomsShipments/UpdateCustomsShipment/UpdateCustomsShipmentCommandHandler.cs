@@ -112,7 +112,9 @@ public sealed class UpdateCustomsShipmentCommandHandler(
         details.Commodity = Clean(d.Commodity);
         details.Pod = Clean(d.Pod);
         details.Terminal = Clean(d.Terminal);
-        details.EtaDate = d.EtaDate; // Only create-form field that stays editable
+        details.EtaDate = d.EtaDate; // Create-form field that stays editable
+        if (d.ClearanceType is { } clearanceType)
+            details.ClearanceType = clearanceType; // Create-form field that stays editable (null keeps it)
         details.AtaDate = d.AtaDate;
         details.FreeTime = d.FreeTime;
         details.DateOfFreeTimeEnd = d.DateOfFreeTimeEnd;

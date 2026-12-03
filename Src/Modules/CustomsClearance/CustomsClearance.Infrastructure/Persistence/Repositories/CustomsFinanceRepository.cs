@@ -322,8 +322,7 @@ public sealed class CustomsFinanceRepository(CustomsClearanceDbContext dbContext
             case CustomsFinanceTab.Excluded:
                 return query.Where(x =>
                     x.Finance != null &&
-                    (x.Finance.Status == CustomsFinanceStatus.OnHold ||
-                     (x.Finance.Status == CustomsFinanceStatus.Deferred && x.Finance.DeferredUntilDate > today)));
+                    x.Finance.Status == CustomsFinanceStatus.Deferred && x.Finance.DeferredUntilDate > today);
         }
 
         if (kind == CustomsFinanceKind.Release)

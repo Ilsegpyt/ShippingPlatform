@@ -288,7 +288,7 @@ namespace CustomsClearance.Infrastructure.Migrations
 
                             t.HasCheckConstraint("CK_CustomsFinanceRequests_Kind", "[Kind] IN ('Arrival', 'Release')");
 
-                            t.HasCheckConstraint("CK_CustomsFinanceRequests_Status", "[Status] IN ('Pending', 'Approved', 'Deferred', 'OnHold', 'Draft', 'Disbursed')");
+                            t.HasCheckConstraint("CK_CustomsFinanceRequests_Status", "[Status] IN ('Pending', 'Approved', 'Deferred', 'Draft', 'Disbursed')");
                         });
                 });
 

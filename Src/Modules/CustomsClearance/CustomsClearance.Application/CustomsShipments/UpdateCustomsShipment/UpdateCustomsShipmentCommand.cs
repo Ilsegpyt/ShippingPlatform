@@ -1,12 +1,13 @@
 using BuildingBlocks.Application;
+using CustomsClearance.Domain.Enums;
 using MediatR;
 
 namespace CustomsClearance.Application.CustomsShipments.UpdateCustomsShipment;
 
-// Table-editable fields only. Create-form fields (ClientId, ReportType, ClearanceType,
+// Table-editable fields only. Create-form fields (ClientId, ReportType, ClearanceType (export),
 // CertificationType (export), AcidNumber, Mbl, Pol, Pod (export), BookingNumber, CommercialInvoiceNumber,
 // NumberOfContainers (export), NumberOfPieces) are not here, so they cannot change.
-// Exception: OceanImport EtaDate stays editable.
+// Exceptions: OceanImport EtaDate and OceanImport ClearanceType stay editable.
 // Exactly one details payload, matching the shipment's ReportType, may be sent.
 public sealed record UpdateCustomsShipmentCommand(
     Guid Id,
@@ -37,7 +38,9 @@ public sealed record UpdateOceanImportDetails(
     string? MissingDocs,
     string? Track,
     DateOnly? InspectionDate,
-    string? CurrentStage);
+    string? CurrentStage,
+    // Editable after create (Ocean import only). Null = keep the current value.
+    CustomsClearanceType? ClearanceType = null);
 
 public sealed record UpdateOceanExportDetails(
     string? CustomsArea,

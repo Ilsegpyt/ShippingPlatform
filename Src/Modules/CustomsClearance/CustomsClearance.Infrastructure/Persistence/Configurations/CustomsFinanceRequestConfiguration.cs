@@ -13,7 +13,7 @@ public class CustomsFinanceRequestConfiguration
         {
             table.HasCheckConstraint(
                 "CK_CustomsFinanceRequests_Status",
-                "[Status] IN ('Pending', 'Approved', 'Deferred', 'OnHold', 'Draft', 'Disbursed')");
+                "[Status] IN ('Pending', 'Approved', 'Deferred', 'Draft', 'Disbursed')");
 
             table.HasCheckConstraint(
                 "CK_CustomsFinanceRequests_Kind",

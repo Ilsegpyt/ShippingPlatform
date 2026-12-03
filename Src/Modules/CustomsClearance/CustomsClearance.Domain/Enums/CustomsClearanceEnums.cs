@@ -86,7 +86,7 @@ public enum CustomsFinanceStatus
     Pending = 1,
     Approved = 2,
     Deferred = 3,
-    OnHold = 4,
+    // 4 was OnHold (removed; existing rows were moved back to Pending). Do not reuse.
     Draft = 5, // amounts saved from Forecast before any finance decision; treated like "no decision"
     Disbursed = 6 // confirmed from Approved Requests (Screen 3) into an approval batch (History, Screen 4)
 }

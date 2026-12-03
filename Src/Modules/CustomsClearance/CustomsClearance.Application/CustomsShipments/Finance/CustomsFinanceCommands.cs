@@ -16,7 +16,7 @@ namespace CustomsClearance.Application.CustomsShipments.Finance;
 // Approve: the shipment leaves the finance request list and moves to Approved Requests.
 public sealed record ApproveCustomsFinanceCommand(Guid ShipmentId, CustomsFinanceKind Kind, string? Note) : IRequest<Result>;
 
-// Exclude: Defer (back on the request list on DeferredUntilDate) or OnHold (until restored by hand).
+// Exclude: Defer (back on the request list on DeferredUntilDate). Defer is the only mode.
 public sealed record ExcludeCustomsFinanceCommand(
     Guid ShipmentId,
     CustomsFinanceKind Kind,
@@ -25,7 +25,7 @@ public sealed record ExcludeCustomsFinanceCommand(
     string? Note)
     : IRequest<Result>;
 
-// Restore: an excluded (Deferred / OnHold) shipment goes back to the request list as Pending.
+// Restore: an excluded (Deferred) shipment goes back to the request list as Pending.
 public sealed record RestoreCustomsFinanceCommand(Guid ShipmentId, CustomsFinanceKind Kind) : IRequest<Result>;
 
 // Amounts: editable from Forecast, Finance Request and Excluded (blank = null). Not on Approved / Disbursed requests.
@@ -151,7 +151,7 @@ public sealed class UpdateCustomsFinanceAmountsCommandHandler(
             return Result.Failure("Approved finance requests cannot have amounts edited; exclude the request first.");
         }
 
-        // Status (Draft / Pending / Deferred / OnHold) stays as it is.
+        // Status (Draft / Pending / Deferred) stays as it is.
         var inputs = cmd.Items ?? [];
         if (cmd.Kind == CustomsFinanceKind.Arrival)
         {
@@ -259,18 +259,12 @@ public sealed class ExcludeCustomsFinanceCommandValidator : AbstractValidator<Ex
     {
         RuleFor(x => x.ShipmentId).NotEmpty();
         RuleFor(x => x.Kind).IsInEnum();
-        RuleFor(x => x.Mode).IsInEnum();
+        RuleFor(x => x.Mode).IsInEnum().WithMessage("Defer is the only way to exclude a finance request.");
         RuleFor(x => x.Note).MaximumLength(500);
 
         RuleFor(x => x.DeferredUntilDate)
             .NotNull()
-            .When(x => x.Mode == CustomsFinanceExcludeMode.Defer)
             .WithMessage("Choose the date to defer the request to.");
-
-        RuleFor(x => x.DeferredUntilDate)
-            .Null()
-            .When(x => x.Mode == CustomsFinanceExcludeMode.OnHold)
-            .WithMessage("On hold has no defer date.");
     }
 }
 
@@ -343,8 +337,7 @@ public sealed class ExcludeCustomsFinanceCommandHandler(
 {
     public async Task<Result> Handle(ExcludeCustomsFinanceCommand cmd, CancellationToken ct)
     {
-        if (cmd.Mode == CustomsFinanceExcludeMode.Defer &&
-            cmd.DeferredUntilDate <= CustomsCairoTime.Today(clock))
+        if (cmd.DeferredUntilDate <= CustomsCairoTime.Today(clock))
             return Result.Failure("The defer date must be after today (Cairo date).");
 
         if (!await customsFinanceRepository.IsOpenOceanImportAsync(cmd.ShipmentId, ct))
@@ -356,10 +349,8 @@ public sealed class ExcludeCustomsFinanceCommandHandler(
 
         var now = clock.GetUtcNow().UtcDateTime;
 
-        request.Status = cmd.Mode == CustomsFinanceExcludeMode.Defer
-            ? CustomsFinanceStatus.Deferred
-            : CustomsFinanceStatus.OnHold;
-        request.DeferredUntilDate = cmd.Mode == CustomsFinanceExcludeMode.Defer ? cmd.DeferredUntilDate : null;
+        request.Status = CustomsFinanceStatus.Deferred;
+        request.DeferredUntilDate = cmd.DeferredUntilDate;
         request.ApprovedAtUtc = null;
         request.ApprovedByName = null;
         request.Note = CustomsFinanceRules.Clean(cmd.Note);
@@ -386,8 +377,8 @@ public sealed class RestoreCustomsFinanceCommandHandler(
 
         var request = await customsFinanceRepository.GetForUpdateAsync(cmd.ShipmentId, cmd.Kind, ct);
         if (request is null ||
-            request.Status is not (CustomsFinanceStatus.Deferred or CustomsFinanceStatus.OnHold))
-            return Result.Failure("Only a deferred or on-hold finance request can be restored.");
+            request.Status != CustomsFinanceStatus.Deferred)
+            return Result.Failure("Only a deferred finance request can be restored.");
 
         request.Status = CustomsFinanceStatus.Pending;
         request.DeferredUntilDate = null;
