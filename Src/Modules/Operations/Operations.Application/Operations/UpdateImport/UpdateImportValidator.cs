@@ -52,9 +52,9 @@ public sealed class UpdateImportContainerItemValidator
             .WithMessage("Invalid container type.");
 
         RuleFor(x => x.ContainerNumber)
-            .MaximumLength(20)
-            .When(x => x.ContainerNumber is not null)
-            .WithMessage("Container number cannot exceed 20 characters.");
+            .Must(value => value!.Trim().Length <= 11)
+            .When(x => !string.IsNullOrWhiteSpace(x.ContainerNumber))
+            .WithMessage("Container number cannot exceed 11 characters.");
 
         RuleFor(x => x.MissingDocs)
             .MaximumLength(500)

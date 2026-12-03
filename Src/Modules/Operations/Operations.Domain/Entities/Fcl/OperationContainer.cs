@@ -208,7 +208,23 @@ public class OperationContainer : Entity<Guid>
             ContainerType = containerType.Value;
 
         if (containerNumber is not null)
-            ContainerNumber = containerNumber;
+        {
+            var normalized = containerNumber.Trim();
+
+            if (normalized.Length == 0)
+            {
+                ContainerNumber = null;
+            }
+            else
+            {
+                if (normalized.Length > 11)
+                    throw new ArgumentException(
+                        "Container number cannot exceed 11 characters.",
+                        nameof(containerNumber));
+
+                ContainerNumber = normalized;
+            }
+        }
 
         if (transporterId.HasValue)
             TransporterId = transporterId.Value;
