@@ -60,13 +60,14 @@ public static class OceanImportStage
         stage is not null &&
         string.Equals(stage.Trim(), PortReleasePending, StringComparison.OrdinalIgnoreCase);
 
-    // Reaching this stage suggests the shipment to FCL (Customs Suggestions tab), once only.
     public const string InspectionReportPending =
         "Inspection has been completed, and we are waiting for the inspection report to be Approved";
 
+    // Reaching this stage or any later one (the same six as CustomsReleaseStage.Qualifying, through port release)
+    // suggests the shipment to FCL (Customs Suggestions tab), once only — so a skipped Inspection stage is not missed.
     public static bool SuggestsFcl(string? stage) =>
         stage is not null &&
-        string.Equals(stage.Trim(), InspectionReportPending, StringComparison.OrdinalIgnoreCase);
+        CustomsReleaseStage.Qualifying.Contains(stage.Trim(), StringComparer.OrdinalIgnoreCase);
 }
 
 // FCL suggestion lifecycle of an Ocean Import shipment: None -> Pending -> Approved | Dismissed (never re-opened).
