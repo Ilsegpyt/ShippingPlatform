@@ -43,7 +43,6 @@ using Api.Modules.Operations.Fcl.GetOperationPortTerminals;
 using Api.Modules.Operations.Fcl.GetOperationsCounts;
 using Api.Modules.Operations.Fcl.GetOperationTransporters;
 using Api.Modules.Operations.Fcl.GetOperationVehicles;
-using Api.Modules.Operations.Fcl.ImportTrips;
 using Api.Modules.Operations.Fcl.LockOperation;
 using Api.Modules.Operations.Fcl.ReopenOperation;
 using Api.Modules.Operations.Fcl.TakeOverOperation;
@@ -126,7 +125,6 @@ public static class OperationsEndpoints
     public static void MapFclOperationsEndpoints(this IEndpointRouteBuilder app)
     {
         CreateOperationEndpoint.Map(app);
-        ImportTripsEndpoint.Map(app);
         GetOperationCustomersEndpoint.Map(app);
         GetAllOperationsEndpoint.Map(app);
         GetFclFilterOptionsEndpoint.Map(app);

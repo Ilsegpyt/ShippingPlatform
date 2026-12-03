@@ -12,6 +12,7 @@ public sealed class UpdateContentCommandHandler(
     IContentRepository contentRepository,
     IContentUnitOfWork unitOfWork,
     IContentFileStorage fileStorage,
+    IContentReadCache readCache,
     ILogger<UpdateContentCommandHandler> logger)
     : IRequestHandler<UpdateContentCommand, Result>
 {
@@ -129,6 +130,9 @@ public sealed class UpdateContentCommandHandler(
 
         // Step 6: Save database changes before cleaning up old files.
         await unitOfWork.SaveChangesAsync(ct);
+
+        // Public tree/posts reads must reflect the edit immediately.
+        readCache.Invalidate();
 
         // Step 7: Collect image URLs referenced after the update.
         var newImageUrls = ContentImageHelper.ExtractLocalImageUrls(

@@ -34,6 +34,6 @@ public class DomesticImportDetailsConfiguration
         builder.HasIndex(x => x.CommercialInvoiceNumber)
             .IsUnique()
             .HasDatabaseName("UX_DomesticImportDetails_CommercialInvoiceNumber")
-            .HasFilter("[CommercialInvoiceNumber] IS NOT NULL AND [CommercialInvoiceNumber] <> ''");
+            .HasFilter("[IsDeleted] = 0 AND [CommercialInvoiceNumber] IS NOT NULL AND [CommercialInvoiceNumber] <> ''");
     }
 }

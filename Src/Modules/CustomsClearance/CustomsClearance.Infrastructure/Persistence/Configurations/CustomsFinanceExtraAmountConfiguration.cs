@@ -29,8 +29,9 @@ public class CustomsFinanceExtraAmountConfiguration
             .HasColumnType("decimal(18,2)")
             .IsRequired();
 
-        builder.HasIndex(x => new { x.FinanceRequestId, x.CurrencyCode })
+        // Unique per item: two items of the same request may both carry e.g. GBP.
+        builder.HasIndex(x => new { x.FinanceRequestItemId, x.CurrencyCode })
             .IsUnique()
-            .HasDatabaseName("UX_CustomsFinanceExtraAmounts_FinanceRequestId_CurrencyCode");
+            .HasDatabaseName("UX_CustomsFinanceExtraAmounts_FinanceRequestItemId_CurrencyCode");
     }
 }

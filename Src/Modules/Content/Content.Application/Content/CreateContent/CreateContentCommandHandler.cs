@@ -9,7 +9,8 @@ namespace Content.Application.Content.CreateContent;
 
 public sealed class CreateContentCommandHandler(
     IContentRepository contentRepository,
-    IContentUnitOfWork unitOfWork)
+    IContentUnitOfWork unitOfWork,
+    IContentReadCache readCache)
     : IRequestHandler<CreateContentCommand, Result<Guid>>
 {
     public async Task<Result<Guid>> Handle(
@@ -56,6 +57,8 @@ public sealed class CreateContentCommandHandler(
         contentRepository.Add(content);
 
         await unitOfWork.SaveChangesAsync(ct);
+
+        readCache.Invalidate();
 
         return Result.Success(content.Id);
     }

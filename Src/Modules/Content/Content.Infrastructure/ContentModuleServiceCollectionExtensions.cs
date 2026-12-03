@@ -1,5 +1,6 @@
 ﻿using Content.Application;
 using Content.Application.Abstractions;
+using Content.Infrastructure.Caching;
 using Content.Infrastructure.Persistence;
 using Content.Infrastructure.Persistence.Repositories;
 using Content.Infrastructure.Storage;
@@ -28,6 +29,13 @@ public static class ContentModuleServiceCollectionExtensions
         services.AddScoped<
             IContentFileStorage,
             LocalContentFileStorage>();
+
+        // Idempotent: IMemoryCache is shared with other modules (e.g. Identity).
+        services.AddMemoryCache();
+
+        services.AddSingleton<
+            IContentReadCache,
+            MemoryContentReadCache>();
 
         services.AddContentApplication();
 

@@ -4,6 +4,7 @@ using Identity.Application.Roles.DeactivateRole;
 using Identity.Application.Roles.GetRolePermissions;
 using Identity.Application.Roles.GetRoles;
 using Identity.Application.Roles.GrantPermissionToRole;
+using Identity.Application.Roles.RenameRole;
 using Identity.Application.Roles.RevokePermissionFromRole;
 using Identity.Domain.ValueObjects;
 using Identity.Infrastructure.Authorization;
@@ -25,6 +26,7 @@ public static class RoleEndpoints
         MapRevokePermission(roles);
         MapDeactivate(roles);
         MapActivate(roles);
+        MapRename(roles);
     }
 
     private static void MapCreate(IEndpointRouteBuilder roles)
@@ -159,6 +161,31 @@ public static class RoleEndpoints
                 var result = await sender.Send(
                     command,
                     ct);
+
+                return result.IsSuccess
+                    ? Results.NoContent()
+                    : Results.BadRequest(result.Error);
+            })
+            .RequirePermission(PermissionCatalog.RolesManage);
+    }
+
+    private static void MapRename(
+        IEndpointRouteBuilder roles)
+    {
+        roles.MapPut(
+            "/{id:guid}",
+            async (
+                Guid id,
+                RenameRoleRequestBody body,
+                ISender sender,
+                CancellationToken ct) =>
+            {
+                var command = new RenameRoleCommand(
+                    id,
+                    body.Name,
+                    body.Description ?? string.Empty);
+
+                var result = await sender.Send(command, ct);
 
                 return result.IsSuccess
                     ? Results.NoContent()

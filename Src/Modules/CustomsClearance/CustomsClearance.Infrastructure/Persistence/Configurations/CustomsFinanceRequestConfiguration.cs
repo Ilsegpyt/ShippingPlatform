@@ -22,18 +22,6 @@ public class CustomsFinanceRequestConfiguration
             table.HasCheckConstraint(
                 "CK_CustomsFinanceRequests_DeferredUntilDate",
                 "[Status] <> 'Deferred' OR [DeferredUntilDate] IS NOT NULL");
-
-            table.HasCheckConstraint(
-                "CK_CustomsFinanceRequests_Egp",
-                "[Egp] IS NULL OR [Egp] >= 0");
-
-            table.HasCheckConstraint(
-                "CK_CustomsFinanceRequests_Eur",
-                "[Eur] IS NULL OR [Eur] >= 0");
-
-            table.HasCheckConstraint(
-                "CK_CustomsFinanceRequests_Usd",
-                "[Usd] IS NULL OR [Usd] >= 0");
         });
 
         builder.HasKey(x => x.Id);
@@ -63,18 +51,6 @@ public class CustomsFinanceRequestConfiguration
         builder.Property(x => x.Note)
             .HasMaxLength(500);
 
-        builder.Property(x => x.ItemName)
-            .HasMaxLength(150);
-
-        builder.Property(x => x.Egp)
-            .HasColumnType("decimal(18,2)");
-
-        builder.Property(x => x.Eur)
-            .HasColumnType("decimal(18,2)");
-
-        builder.Property(x => x.Usd)
-            .HasColumnType("decimal(18,2)");
-
         builder.Property(x => x.ApprovedByName)
             .HasMaxLength(200);
 
@@ -85,7 +61,8 @@ public class CustomsFinanceRequestConfiguration
             .HasMaxLength(200)
             .IsRequired();
 
-        builder.HasMany(x => x.ExtraAmounts)
+        // Shipment amounts are summed from Items (and their ExtraAmounts); nothing is duplicated on the header.
+        builder.HasMany(x => x.Items)
             .WithOne()
             .HasForeignKey(x => x.FinanceRequestId)
             .OnDelete(DeleteBehavior.Cascade);

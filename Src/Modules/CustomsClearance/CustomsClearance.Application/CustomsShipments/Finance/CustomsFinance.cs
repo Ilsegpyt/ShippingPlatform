@@ -1,4 +1,5 @@
 using System.Text.Json;
+using CustomsClearance.Domain.Entities;
 using CustomsClearance.Domain.Enums;
 
 namespace CustomsClearance.Application.CustomsShipments.Finance;
@@ -39,8 +40,22 @@ public static class CustomsFinanceItem
 {
     public const string Arrival = "DTHC";
     public const string Other = "Other";
+
+    public const int MaxItems = 50;
+    public const int MaxExtraCurrencies = 20;
 }
 
+// One priced item of a request: its own EGP / EUR / USD and extra currencies.
+public sealed record CustomsFinanceItemDto(
+    Guid Id,
+    int Ordinal,
+    string? ItemName,
+    decimal? Egp,
+    decimal? Eur,
+    decimal? Usd,
+    IReadOnlyDictionary<string, decimal> ExtraAmounts);
+
+// Shipment-level Egp / Eur / Usd / ExtraAmounts are the sums across Items (empty Items when no request yet).
 public sealed record CustomsFinanceRow(
     Guid Id,
     string? ShipmentNumber,
@@ -52,7 +67,6 @@ public sealed record CustomsFinanceRow(
     DateOnly? AtaDate,
     string? CurrentStage,
     CustomsFinanceKind Kind,
-    string? ItemName,
     CustomsFinanceStatus? FinanceStatus,
     DateOnly? DeferredUntilDate,
     string? Note,
@@ -63,7 +77,8 @@ public sealed record CustomsFinanceRow(
     decimal? Egp,
     decimal? Eur,
     decimal? Usd,
-    IReadOnlyDictionary<string, decimal> ExtraAmounts);
+    IReadOnlyDictionary<string, decimal> ExtraAmounts,
+    IReadOnlyList<CustomsFinanceItemDto> Items);
 
 // Sums of the tab's amounts (null while no amounts exist); ExtraTotals per extra currency code.
 public sealed record CustomsFinanceTotals(
@@ -97,7 +112,16 @@ public sealed record CustomsFinanceCounts(
 
 public sealed record CustomsFinanceExtraAmountInput(string CurrencyCode, decimal Amount);
 
+// One priced item as sent by the amounts editor; blank amounts are null.
+public sealed record CustomsFinanceItemInput(
+    string? ItemName,
+    decimal? Egp,
+    decimal? Eur,
+    decimal? Usd,
+    IReadOnlyList<CustomsFinanceExtraAmountInput>? ExtraAmounts);
+
 // ---------- History (approval batches) ----------
+// Egp / Eur / Usd / ExtraAmounts are the shipment totals; Items is the per-item snapshot.
 public sealed record CustomsFinanceBatchItemDto(
     Guid Id,
     Guid ShipmentId,
@@ -105,12 +129,12 @@ public sealed record CustomsFinanceBatchItemDto(
     Guid ClientId,
     string Mbl,
     string? ShippingLine,
-    string? ItemName,
     DateOnly? ReferenceDate,
     decimal? Egp,
     decimal? Eur,
     decimal? Usd,
-    IReadOnlyDictionary<string, decimal> ExtraAmounts);
+    IReadOnlyDictionary<string, decimal> ExtraAmounts,
+    IReadOnlyList<CustomsFinanceItemDto> Items);
 
 public sealed record CustomsFinanceBatchDto(
     Guid Id,
@@ -144,6 +168,52 @@ public sealed record CustomsFinanceBatchShipment(
     string? ShippingLine,
     DateOnly EtaDate,
     DateOnly? AtaDate);
+
+// Approval batch entity -> DTO (batch approve result and History).
+public static class CustomsFinanceBatchMapping
+{
+    public static CustomsFinanceBatchDto ToDto(CustomsFinanceApprovalBatch b) =>
+        new(
+            b.Id,
+            b.ReferenceNumber,
+            b.Kind,
+            b.ApprovedAtUtc,
+            b.ApprovedByUserId,
+            b.ApprovedByName,
+            b.Note,
+            b.ShipmentCount,
+            b.TotalEgp,
+            b.TotalEur,
+            b.TotalUsd,
+            CustomsFinanceAmountsJson.Read(b.ExtraTotalsJson),
+            b.Items
+                .OrderBy(i => i.ShipmentNumber)
+                .ThenBy(i => i.Mbl)
+                .Select(i => new CustomsFinanceBatchItemDto(
+                    i.Id,
+                    i.ShipmentId,
+                    i.ShipmentNumber,
+                    i.ClientId,
+                    i.Mbl,
+                    i.ShippingLine,
+                    i.ReferenceDate,
+                    i.Egp,
+                    i.Eur,
+                    i.Usd,
+                    CustomsFinanceAmountsJson.Read(i.ExtraAmountsJson),
+                    i.Lines
+                        .OrderBy(l => l.Ordinal)
+                        .Select(l => new CustomsFinanceItemDto(
+                            l.Id,
+                            l.Ordinal,
+                            l.ItemName,
+                            l.Egp,
+                            l.Eur,
+                            l.Usd,
+                            CustomsFinanceAmountsJson.Read(l.ExtraAmountsJson)))
+                        .ToList()))
+                .ToList());
+}
 
 // JSON form of extra currency dictionaries stored on batches / batch items.
 public static class CustomsFinanceAmountsJson

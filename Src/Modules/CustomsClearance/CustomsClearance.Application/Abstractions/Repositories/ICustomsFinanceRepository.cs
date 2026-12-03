@@ -8,16 +8,20 @@ public interface ICustomsFinanceRepository
 {
     void Add(CustomsFinanceRequest request);
 
+    void AddItem(CustomsFinanceRequestItem item);
+
+    void RemoveItem(CustomsFinanceRequestItem item);
+
     void AddExtraAmount(CustomsFinanceExtraAmount amount);
 
     void RemoveExtraAmount(CustomsFinanceExtraAmount amount);
 
     void AddBatch(CustomsFinanceApprovalBatch batch);
 
-    // Tracked, with ExtraAmounts.
+    // Tracked, with Items and their ExtraAmounts.
     Task<CustomsFinanceRequest?> GetForUpdateAsync(Guid shipmentId, CustomsFinanceKind kind, CancellationToken ct = default);
 
-    // Tracked, with ExtraAmounts.
+    // Tracked, with Items and their ExtraAmounts.
     Task<IReadOnlyList<CustomsFinanceRequest>> GetManyForUpdateAsync(
         IReadOnlyCollection<Guid> shipmentIds,
         CustomsFinanceKind kind,

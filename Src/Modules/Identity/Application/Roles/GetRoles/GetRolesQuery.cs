@@ -1,4 +1,4 @@
-﻿using BuildingBlocks.Application;
+using BuildingBlocks.Application;
 using Identity.Domain.Entities;
 using Identity.Domain.Repositories;
 using MediatR;
@@ -11,7 +11,9 @@ public sealed record GetRolesQuery
 public sealed record RoleResponse(
     Guid Id,
     string Name,
-    RoleStatus Status);
+    string Description,
+    RoleStatus Status,
+    bool IsSystemRole);
 
 public sealed class GetRolesQueryHandler(
     IRoleRepository roleRepository)
@@ -30,7 +32,9 @@ public sealed class GetRolesQueryHandler(
             .Select(x => new RoleResponse(
                 x.Id,
                 x.Name,
-                x.Status))
+                x.Description,
+                x.Status,
+                SystemRoleNames.IsReserved(x.Name)))
             .ToList();
 
         return Result.Success<IReadOnlyList<RoleResponse>>(result);

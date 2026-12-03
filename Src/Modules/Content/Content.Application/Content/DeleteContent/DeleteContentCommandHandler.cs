@@ -9,6 +9,7 @@ public sealed class DeleteContentCommandHandler(
     IContentRepository contentRepository,
     IContentUnitOfWork unitOfWork,
     IContentFileStorage fileStorage,
+    IContentReadCache readCache,
     ILogger<DeleteContentCommandHandler> logger)
     : IRequestHandler<DeleteContentCommand, Result>
 {
@@ -40,6 +41,9 @@ public sealed class DeleteContentCommandHandler(
 
         contentRepository.Delete(content);
         await unitOfWork.SaveChangesAsync(ct);
+
+        // Invalidate before image cleanup so a cleanup failure cannot leave stale reads.
+        readCache.Invalidate();
 
         foreach (var imageUrl in imageUrls)
         {

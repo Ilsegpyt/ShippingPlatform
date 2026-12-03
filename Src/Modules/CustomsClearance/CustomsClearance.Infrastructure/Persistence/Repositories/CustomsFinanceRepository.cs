@@ -28,6 +28,16 @@ public sealed class CustomsFinanceRepository(CustomsClearanceDbContext dbContext
         dbContext.CustomsFinanceRequests.Add(request);
     }
 
+    public void AddItem(CustomsFinanceRequestItem item)
+    {
+        dbContext.CustomsFinanceRequestItems.Add(item);
+    }
+
+    public void RemoveItem(CustomsFinanceRequestItem item)
+    {
+        dbContext.CustomsFinanceRequestItems.Remove(item);
+    }
+
     public void AddExtraAmount(CustomsFinanceExtraAmount amount)
     {
         dbContext.CustomsFinanceExtraAmounts.Add(amount);
@@ -48,7 +58,9 @@ public sealed class CustomsFinanceRepository(CustomsClearanceDbContext dbContext
         CustomsFinanceKind kind,
         CancellationToken ct = default) =>
         dbContext.CustomsFinanceRequests
-            .Include(x => x.ExtraAmounts)
+            .Include(x => x.Items)
+            .ThenInclude(i => i.ExtraAmounts)
+            .AsSplitQuery()
             .FirstOrDefaultAsync(x => x.ShipmentId == shipmentId && x.Kind == kind, ct);
 
     public async Task<IReadOnlyList<CustomsFinanceRequest>> GetManyForUpdateAsync(
@@ -56,8 +68,10 @@ public sealed class CustomsFinanceRepository(CustomsClearanceDbContext dbContext
         CustomsFinanceKind kind,
         CancellationToken ct = default) =>
         await dbContext.CustomsFinanceRequests
-            .Include(x => x.ExtraAmounts)
+            .Include(x => x.Items)
+            .ThenInclude(i => i.ExtraAmounts)
             .Where(x => x.Kind == kind && shipmentIds.Contains(x.ShipmentId))
+            .AsSplitQuery()
             .ToListAsync(ct);
 
     public async Task<IReadOnlyList<CustomsFinanceBatchShipment>> GetOpenOceanImportShipmentsAsync(
@@ -98,24 +112,30 @@ public sealed class CustomsFinanceRepository(CustomsClearanceDbContext dbContext
 
         var totalCount = await query.CountAsync(ct);
 
-        // Totals for every tab (Excluded included, harmless): base currencies in SQL, extras grouped by code.
+        // Totals for every tab (Excluded included, harmless), summed in SQL from the tab's request items:
+        // base currencies from the item columns, extras grouped by code.
         var totals = CustomsFinanceTotals.Empty;
         if (totalCount > 0)
         {
-            var sums = await query
+            var financeIds = query.Where(x => x.Finance != null).Select(x => x.Finance!.Id);
+            var tabItems = dbContext.CustomsFinanceRequestItems
+                .AsNoTracking()
+                .Where(i => financeIds.Contains(i.FinanceRequestId));
+
+            var sums = await tabItems
                 .GroupBy(_ => 1)
                 .Select(g => new
                 {
-                    Egp = g.Sum(x => x.Finance == null ? null : x.Finance.Egp),
-                    Eur = g.Sum(x => x.Finance == null ? null : x.Finance.Eur),
-                    Usd = g.Sum(x => x.Finance == null ? null : x.Finance.Usd),
+                    Egp = g.Sum(i => i.Egp),
+                    Eur = g.Sum(i => i.Eur),
+                    Usd = g.Sum(i => i.Usd),
                 })
                 .FirstOrDefaultAsync(ct);
 
-            var financeIds = query.Where(x => x.Finance != null).Select(x => x.Finance!.Id);
-            var extras = await dbContext.CustomsFinanceExtraAmounts
-                .AsNoTracking()
-                .Where(e => financeIds.Contains(e.FinanceRequestId))
+            var extras = await (
+                    from e in dbContext.CustomsFinanceExtraAmounts.AsNoTracking()
+                    join i in tabItems on e.FinanceRequestItemId equals i.Id
+                    select e)
                 .GroupBy(e => e.CurrencyCode)
                 .Select(g => new { Code = g.Key, Total = g.Sum(e => e.Amount) })
                 .ToListAsync(ct);
@@ -159,7 +179,6 @@ public sealed class CustomsFinanceRepository(CustomsClearanceDbContext dbContext
                 x.AtaDate,
                 x.CurrentStage,
                 FinanceId = x.Finance == null ? (Guid?)null : x.Finance.Id,
-                ItemName = x.Finance == null ? null : x.Finance.ItemName,
                 Status = x.Finance == null ? (CustomsFinanceStatus?)null : x.Finance.Status,
                 DeferredUntilDate = x.Finance == null ? null : x.Finance.DeferredUntilDate,
                 Note = x.Finance == null ? null : x.Finance.Note,
@@ -167,57 +186,88 @@ public sealed class CustomsFinanceRepository(CustomsClearanceDbContext dbContext
                 ApprovedByName = x.Finance == null ? null : x.Finance.ApprovedByName,
                 UpdatedAtUtc = x.Finance == null ? (DateTime?)null : x.Finance.UpdatedAtUtc,
                 UpdatedByName = x.Finance == null ? null : x.Finance.UpdatedByName,
-                Egp = x.Finance == null ? null : x.Finance.Egp,
-                Eur = x.Finance == null ? null : x.Finance.Eur,
-                Usd = x.Finance == null ? null : x.Finance.Usd,
             })
             .ToListAsync(ct);
 
         var pageFinanceIds = page.Where(x => x.FinanceId != null).Select(x => x.FinanceId!.Value).ToList();
-        var pageExtras = pageFinanceIds.Count == 0
+        // Items (with extras) of every request on the page in one round trip; shipment extras are their sums.
+        var pageItems = pageFinanceIds.Count == 0
             ? []
-            : await dbContext.CustomsFinanceExtraAmounts
+            : await dbContext.CustomsFinanceRequestItems
                 .AsNoTracking()
-                .Where(e => pageFinanceIds.Contains(e.FinanceRequestId))
+                .Include(i => i.ExtraAmounts)
+                .Where(i => pageFinanceIds.Contains(i.FinanceRequestId))
+                .AsSplitQuery()
                 .ToListAsync(ct);
 
-        var extrasByFinance = pageExtras
-            .GroupBy(e => e.FinanceRequestId)
+        var itemsByFinance = pageItems
+            .GroupBy(i => i.FinanceRequestId)
             .ToDictionary(
                 g => g.Key,
-                g => (IReadOnlyDictionary<string, decimal>)g
-                    .OrderBy(e => e.CurrencyCode, StringComparer.Ordinal)
-                    .ToDictionary(e => e.CurrencyCode, e => e.Amount));
+                g => (IReadOnlyList<CustomsFinanceItemDto>)g
+                    .OrderBy(i => i.Ordinal)
+                    .Select(i => new CustomsFinanceItemDto(
+                        i.Id,
+                        i.Ordinal,
+                        kind == CustomsFinanceKind.Arrival ? CustomsFinanceItem.Arrival : i.ItemName,
+                        i.Egp,
+                        i.Eur,
+                        i.Usd,
+                        SortedExtras(i.ExtraAmounts)))
+                    .ToList());
 
-        IReadOnlyDictionary<string, decimal> none = new Dictionary<string, decimal>();
+        IReadOnlyList<CustomsFinanceItemDto> noItems = [];
 
+        // Shipment amounts = sums across the shipment's items (null when no item has that currency).
         var items = page
-            .Select(x => new CustomsFinanceRow(
-                x.Id,
-                x.ShipmentNumber,
-                x.ClientId,
-                x.CertificateNumber,
-                x.Mbl,
-                x.ShippingLine,
-                x.EtaDate,
-                x.AtaDate,
-                x.CurrentStage,
-                kind,
-                kind == CustomsFinanceKind.Arrival ? CustomsFinanceItem.Arrival : x.ItemName,
-                x.Status,
-                x.DeferredUntilDate,
-                x.Note,
-                x.ApprovedAtUtc,
-                x.ApprovedByName,
-                x.UpdatedAtUtc,
-                x.UpdatedByName,
-                x.Egp,
-                x.Eur,
-                x.Usd,
-                x.FinanceId is { } fid && extrasByFinance.TryGetValue(fid, out var extra) ? extra : none))
+            .Select(x =>
+            {
+                var financeItems = x.FinanceId is { } fid && itemsByFinance.TryGetValue(fid, out var found) ? found : noItems;
+                return new CustomsFinanceRow(
+                    x.Id,
+                    x.ShipmentNumber,
+                    x.ClientId,
+                    x.CertificateNumber,
+                    x.Mbl,
+                    x.ShippingLine,
+                    x.EtaDate,
+                    x.AtaDate,
+                    x.CurrentStage,
+                    kind,
+                    x.Status,
+                    x.DeferredUntilDate,
+                    x.Note,
+                    x.ApprovedAtUtc,
+                    x.ApprovedByName,
+                    x.UpdatedAtUtc,
+                    x.UpdatedByName,
+                    SumOrNull(financeItems.Select(i => i.Egp)),
+                    SumOrNull(financeItems.Select(i => i.Eur)),
+                    SumOrNull(financeItems.Select(i => i.Usd)),
+                    financeItems
+                        .SelectMany(i => i.ExtraAmounts)
+                        .GroupBy(e => e.Key, StringComparer.Ordinal)
+                        .OrderBy(g => g.Key, StringComparer.Ordinal)
+                        .ToDictionary(g => g.Key, g => g.Sum(e => e.Value), StringComparer.Ordinal),
+                    financeItems);
+            })
             .ToList();
 
         return (items, totalCount, totals);
+    }
+
+    private static IReadOnlyDictionary<string, decimal> SortedExtras(IEnumerable<CustomsFinanceExtraAmount> extras) =>
+        extras
+            .OrderBy(e => e.CurrencyCode, StringComparer.Ordinal)
+            .ToDictionary(e => e.CurrencyCode, e => e.Amount, StringComparer.Ordinal);
+
+    private static decimal? SumOrNull(IEnumerable<decimal?> values)
+    {
+        decimal? total = null;
+        foreach (var value in values)
+            if (value is { } v)
+                total = (total ?? 0) + v;
+        return total;
     }
 
     private static IQueryable<Source> ApplySearch(IQueryable<Source> query, string? search)
@@ -359,6 +409,7 @@ public sealed class CustomsFinanceRepository(CustomsClearanceDbContext dbContext
         var batches = await dbContext.CustomsFinanceApprovalBatches
             .AsNoTracking()
             .Include(b => b.Items)
+            .ThenInclude(i => i.Lines)
             .Where(b => ids.Contains(b.Id))
             .AsSplitQuery()
             .ToListAsync(ct);

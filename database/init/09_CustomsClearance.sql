@@ -1301,3 +1301,296 @@ END;
 COMMIT;
 GO
 
+
+
+/* ===========================================================================
+   Added by update-db-scripts.ps1: 2026-12-02 13:18:12
+   =========================================================================== */
+
+BEGIN TRANSACTION;
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261202111634_AddCustomsFinanceRequestItems'
+)
+BEGIN
+    CREATE TABLE [customs].[CustomsFinanceRequestItems] (
+        [Id] uniqueidentifier NOT NULL,
+        [FinanceRequestId] uniqueidentifier NOT NULL,
+        [Ordinal] int NOT NULL,
+        [ItemName] nvarchar(150) NOT NULL,
+        [Egp] decimal(18,2) NULL,
+        [Eur] decimal(18,2) NULL,
+        [Usd] decimal(18,2) NULL,
+        CONSTRAINT [PK_CustomsFinanceRequestItems] PRIMARY KEY ([Id]),
+        CONSTRAINT [CK_CustomsFinanceRequestItems_Egp] CHECK ([Egp] IS NULL OR [Egp] >= 0),
+        CONSTRAINT [CK_CustomsFinanceRequestItems_Eur] CHECK ([Eur] IS NULL OR [Eur] >= 0),
+        CONSTRAINT [CK_CustomsFinanceRequestItems_Ordinal] CHECK ([Ordinal] >= 1),
+        CONSTRAINT [CK_CustomsFinanceRequestItems_Usd] CHECK ([Usd] IS NULL OR [Usd] >= 0),
+        CONSTRAINT [FK_CustomsFinanceRequestItems_CustomsFinanceRequests_FinanceRequestId] FOREIGN KEY ([FinanceRequestId]) REFERENCES [customs].[CustomsFinanceRequests] ([Id]) ON DELETE CASCADE
+    );
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261202111634_AddCustomsFinanceRequestItems'
+)
+BEGIN
+    CREATE UNIQUE INDEX [UX_CustomsFinanceRequestItems_FinanceRequestId_Ordinal] ON [customs].[CustomsFinanceRequestItems] ([FinanceRequestId], [Ordinal]);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261202111634_AddCustomsFinanceRequestItems'
+)
+BEGIN
+    CREATE TABLE [customs].[CustomsFinanceApprovalBatchItemLines] (
+        [Id] uniqueidentifier NOT NULL,
+        [BatchItemId] uniqueidentifier NOT NULL,
+        [Ordinal] int NOT NULL,
+        [ItemName] nvarchar(150) NULL,
+        [Egp] decimal(18,2) NULL,
+        [Eur] decimal(18,2) NULL,
+        [Usd] decimal(18,2) NULL,
+        [ExtraAmountsJson] nvarchar(max) NULL,
+        CONSTRAINT [PK_CustomsFinanceApprovalBatchItemLines] PRIMARY KEY ([Id]),
+        CONSTRAINT [CK_CustomsFinanceApprovalBatchItemLines_Ordinal] CHECK ([Ordinal] >= 1),
+        CONSTRAINT [FK_CustomsFinanceApprovalBatchItemLines_CustomsFinanceApprovalBatchItems_BatchItemId] FOREIGN KEY ([BatchItemId]) REFERENCES [customs].[CustomsFinanceApprovalBatchItems] ([Id]) ON DELETE CASCADE
+    );
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261202111634_AddCustomsFinanceRequestItems'
+)
+BEGIN
+    CREATE UNIQUE INDEX [UX_CustomsFinanceApprovalBatchItemLines_BatchItemId_Ordinal] ON [customs].[CustomsFinanceApprovalBatchItemLines] ([BatchItemId], [Ordinal]);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261202111634_AddCustomsFinanceRequestItems'
+)
+BEGIN
+
+    EXEC(N'
+    INSERT INTO [customs].[CustomsFinanceRequestItems] ([Id], [FinanceRequestId], [Ordinal], [ItemName], [Egp], [Eur], [Usd])
+    SELECT NEWID(), r.[Id], 1,
+           CASE WHEN r.[Kind] = ''Arrival'' THEN ''DTHC''
+                ELSE COALESCE(NULLIF(LTRIM(RTRIM(r.[ItemName])), ''''), ''Other'') END,
+           r.[Egp], r.[Eur], r.[Usd]
+    FROM [customs].[CustomsFinanceRequests] r
+    WHERE r.[Kind] = ''Arrival''
+       OR NULLIF(LTRIM(RTRIM(r.[ItemName])), '''') IS NOT NULL
+       OR r.[Egp] IS NOT NULL OR r.[Eur] IS NOT NULL OR r.[Usd] IS NOT NULL
+       OR EXISTS (SELECT 1 FROM [customs].[CustomsFinanceExtraAmounts] e WHERE e.[FinanceRequestId] = r.[Id]);
+    ')
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261202111634_AddCustomsFinanceRequestItems'
+)
+BEGIN
+    ALTER TABLE [customs].[CustomsFinanceExtraAmounts] DROP CONSTRAINT [FK_CustomsFinanceExtraAmounts_CustomsFinanceRequests_FinanceRequestId];
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261202111634_AddCustomsFinanceRequestItems'
+)
+BEGIN
+    ALTER TABLE [customs].[CustomsFinanceExtraAmounts] ADD [FinanceRequestItemId] uniqueidentifier NULL;
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261202111634_AddCustomsFinanceRequestItems'
+)
+BEGIN
+
+    EXEC(N'
+    UPDATE e
+    SET e.[FinanceRequestItemId] = i.[Id]
+    FROM [customs].[CustomsFinanceExtraAmounts] e
+    INNER JOIN [customs].[CustomsFinanceRequestItems] i
+        ON i.[FinanceRequestId] = e.[FinanceRequestId] AND i.[Ordinal] = 1;
+
+    -- Safety net: an extra whose request no longer exists cannot be kept (the FK cascade would have removed it anyway).
+    DELETE FROM [customs].[CustomsFinanceExtraAmounts] WHERE [FinanceRequestItemId] IS NULL;
+    ')
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261202111634_AddCustomsFinanceRequestItems'
+)
+BEGIN
+    DROP INDEX [UX_CustomsFinanceExtraAmounts_FinanceRequestId_CurrencyCode] ON [customs].[CustomsFinanceExtraAmounts];
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261202111634_AddCustomsFinanceRequestItems'
+)
+BEGIN
+    DECLARE @var nvarchar(max);
+    SELECT @var = QUOTENAME([d].[name])
+    FROM [sys].[default_constraints] [d]
+    INNER JOIN [sys].[columns] [c] ON [d].[parent_column_id] = [c].[column_id] AND [d].[parent_object_id] = [c].[object_id]
+    WHERE ([d].[parent_object_id] = OBJECT_ID(N'[customs].[CustomsFinanceExtraAmounts]') AND [c].[name] = N'FinanceRequestId');
+    IF @var IS NOT NULL EXEC(N'ALTER TABLE [customs].[CustomsFinanceExtraAmounts] DROP CONSTRAINT ' + @var + ';');
+    ALTER TABLE [customs].[CustomsFinanceExtraAmounts] DROP COLUMN [FinanceRequestId];
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261202111634_AddCustomsFinanceRequestItems'
+)
+BEGIN
+    DECLARE @var1 nvarchar(max);
+    SELECT @var1 = QUOTENAME([d].[name])
+    FROM [sys].[default_constraints] [d]
+    INNER JOIN [sys].[columns] [c] ON [d].[parent_column_id] = [c].[column_id] AND [d].[parent_object_id] = [c].[object_id]
+    WHERE ([d].[parent_object_id] = OBJECT_ID(N'[customs].[CustomsFinanceExtraAmounts]') AND [c].[name] = N'FinanceRequestItemId');
+    IF @var1 IS NOT NULL EXEC(N'ALTER TABLE [customs].[CustomsFinanceExtraAmounts] DROP CONSTRAINT ' + @var1 + ';');
+    ALTER TABLE [customs].[CustomsFinanceExtraAmounts] ALTER COLUMN [FinanceRequestItemId] uniqueidentifier NOT NULL;
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261202111634_AddCustomsFinanceRequestItems'
+)
+BEGIN
+    CREATE UNIQUE INDEX [UX_CustomsFinanceExtraAmounts_FinanceRequestItemId_CurrencyCode] ON [customs].[CustomsFinanceExtraAmounts] ([FinanceRequestItemId], [CurrencyCode]);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261202111634_AddCustomsFinanceRequestItems'
+)
+BEGIN
+    ALTER TABLE [customs].[CustomsFinanceExtraAmounts] ADD CONSTRAINT [FK_CustomsFinanceExtraAmounts_CustomsFinanceRequestItems_FinanceRequestItemId] FOREIGN KEY ([FinanceRequestItemId]) REFERENCES [customs].[CustomsFinanceRequestItems] ([Id]) ON DELETE CASCADE;
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261202111634_AddCustomsFinanceRequestItems'
+)
+BEGIN
+
+    EXEC(N'
+    INSERT INTO [customs].[CustomsFinanceApprovalBatchItemLines] ([Id], [BatchItemId], [Ordinal], [ItemName], [Egp], [Eur], [Usd], [ExtraAmountsJson])
+    SELECT NEWID(), bi.[Id], 1,
+           CASE WHEN b.[Kind] = ''Arrival'' THEN ''DTHC'' ELSE bi.[ItemName] END,
+           bi.[Egp], bi.[Eur], bi.[Usd], bi.[ExtraAmountsJson]
+    FROM [customs].[CustomsFinanceApprovalBatchItems] bi
+    INNER JOIN [customs].[CustomsFinanceApprovalBatches] b ON b.[Id] = bi.[BatchId];
+    ')
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261202111634_AddCustomsFinanceRequestItems'
+)
+BEGIN
+    ALTER TABLE [customs].[CustomsFinanceRequests] DROP CONSTRAINT [CK_CustomsFinanceRequests_Egp];
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261202111634_AddCustomsFinanceRequestItems'
+)
+BEGIN
+    ALTER TABLE [customs].[CustomsFinanceRequests] DROP CONSTRAINT [CK_CustomsFinanceRequests_Eur];
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261202111634_AddCustomsFinanceRequestItems'
+)
+BEGIN
+    ALTER TABLE [customs].[CustomsFinanceRequests] DROP CONSTRAINT [CK_CustomsFinanceRequests_Usd];
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261202111634_AddCustomsFinanceRequestItems'
+)
+BEGIN
+    DECLARE @var2 nvarchar(max);
+    SELECT @var2 = QUOTENAME([d].[name])
+    FROM [sys].[default_constraints] [d]
+    INNER JOIN [sys].[columns] [c] ON [d].[parent_column_id] = [c].[column_id] AND [d].[parent_object_id] = [c].[object_id]
+    WHERE ([d].[parent_object_id] = OBJECT_ID(N'[customs].[CustomsFinanceRequests]') AND [c].[name] = N'Egp');
+    IF @var2 IS NOT NULL EXEC(N'ALTER TABLE [customs].[CustomsFinanceRequests] DROP CONSTRAINT ' + @var2 + ';');
+    ALTER TABLE [customs].[CustomsFinanceRequests] DROP COLUMN [Egp];
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261202111634_AddCustomsFinanceRequestItems'
+)
+BEGIN
+    DECLARE @var3 nvarchar(max);
+    SELECT @var3 = QUOTENAME([d].[name])
+    FROM [sys].[default_constraints] [d]
+    INNER JOIN [sys].[columns] [c] ON [d].[parent_column_id] = [c].[column_id] AND [d].[parent_object_id] = [c].[object_id]
+    WHERE ([d].[parent_object_id] = OBJECT_ID(N'[customs].[CustomsFinanceRequests]') AND [c].[name] = N'Eur');
+    IF @var3 IS NOT NULL EXEC(N'ALTER TABLE [customs].[CustomsFinanceRequests] DROP CONSTRAINT ' + @var3 + ';');
+    ALTER TABLE [customs].[CustomsFinanceRequests] DROP COLUMN [Eur];
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261202111634_AddCustomsFinanceRequestItems'
+)
+BEGIN
+    DECLARE @var4 nvarchar(max);
+    SELECT @var4 = QUOTENAME([d].[name])
+    FROM [sys].[default_constraints] [d]
+    INNER JOIN [sys].[columns] [c] ON [d].[parent_column_id] = [c].[column_id] AND [d].[parent_object_id] = [c].[object_id]
+    WHERE ([d].[parent_object_id] = OBJECT_ID(N'[customs].[CustomsFinanceRequests]') AND [c].[name] = N'Usd');
+    IF @var4 IS NOT NULL EXEC(N'ALTER TABLE [customs].[CustomsFinanceRequests] DROP CONSTRAINT ' + @var4 + ';');
+    ALTER TABLE [customs].[CustomsFinanceRequests] DROP COLUMN [Usd];
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261202111634_AddCustomsFinanceRequestItems'
+)
+BEGIN
+    DECLARE @var5 nvarchar(max);
+    SELECT @var5 = QUOTENAME([d].[name])
+    FROM [sys].[default_constraints] [d]
+    INNER JOIN [sys].[columns] [c] ON [d].[parent_column_id] = [c].[column_id] AND [d].[parent_object_id] = [c].[object_id]
+    WHERE ([d].[parent_object_id] = OBJECT_ID(N'[customs].[CustomsFinanceRequests]') AND [c].[name] = N'ItemName');
+    IF @var5 IS NOT NULL EXEC(N'ALTER TABLE [customs].[CustomsFinanceRequests] DROP CONSTRAINT ' + @var5 + ';');
+    ALTER TABLE [customs].[CustomsFinanceRequests] DROP COLUMN [ItemName];
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261202111634_AddCustomsFinanceRequestItems'
+)
+BEGIN
+    DECLARE @var6 nvarchar(max);
+    SELECT @var6 = QUOTENAME([d].[name])
+    FROM [sys].[default_constraints] [d]
+    INNER JOIN [sys].[columns] [c] ON [d].[parent_column_id] = [c].[column_id] AND [d].[parent_object_id] = [c].[object_id]
+    WHERE ([d].[parent_object_id] = OBJECT_ID(N'[customs].[CustomsFinanceApprovalBatchItems]') AND [c].[name] = N'ItemName');
+    IF @var6 IS NOT NULL EXEC(N'ALTER TABLE [customs].[CustomsFinanceApprovalBatchItems] DROP CONSTRAINT ' + @var6 + ';');
+    ALTER TABLE [customs].[CustomsFinanceApprovalBatchItems] DROP COLUMN [ItemName];
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261202111634_AddCustomsFinanceRequestItems'
+)
+BEGIN
+    INSERT INTO [__EFMigrationsHistory] ([MigrationId], [ProductVersion])
+    VALUES (N'20261202111634_AddCustomsFinanceRequestItems', N'10.0.12');
+END;
+
+COMMIT;
+GO
+

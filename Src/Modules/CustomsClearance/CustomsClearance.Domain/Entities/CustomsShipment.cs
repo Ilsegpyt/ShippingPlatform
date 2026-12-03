@@ -79,6 +79,12 @@ public class CustomsShipment
         DeletedAtUtc = atUtc;
         DeletedByUserId = userId;
         DeletedByName = string.IsNullOrWhiteSpace(userName) ? "User" : userName.Trim();
+
+        // Keep the details' IsDeleted in step: their filtered unique indexes (Mbl, Hbl, AcidNumber,
+        // BookingNumber, CommercialInvoiceNumber) must not block reuse by a new shipment.
+        if (OceanImportDetails is not null) OceanImportDetails.IsDeleted = true;
+        if (OceanExportDetails is not null) OceanExportDetails.IsDeleted = true;
+        if (DomesticImportDetails is not null) DomesticImportDetails.IsDeleted = true;
     }
 
     public OceanImportDetails? OceanImportDetails { get; set; }

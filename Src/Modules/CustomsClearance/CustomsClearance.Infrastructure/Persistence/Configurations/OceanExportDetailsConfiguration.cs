@@ -84,11 +84,11 @@ public class OceanExportDetailsConfiguration
         builder.HasIndex(x => x.BookingNumber)
             .IsUnique()
             .HasDatabaseName("UX_OceanExportDetails_BookingNumber")
-            .HasFilter("[BookingNumber] IS NOT NULL AND [BookingNumber] <> ''");
+            .HasFilter("[IsDeleted] = 0 AND [BookingNumber] IS NOT NULL AND [BookingNumber] <> ''");
 
         builder.HasIndex(x => x.CommercialInvoiceNumber)
             .IsUnique()
             .HasDatabaseName("UX_OceanExportDetails_CommercialInvoiceNumber")
-            .HasFilter("[CommercialInvoiceNumber] IS NOT NULL AND [CommercialInvoiceNumber] <> ''");
+            .HasFilter("[IsDeleted] = 0 AND [CommercialInvoiceNumber] IS NOT NULL AND [CommercialInvoiceNumber] <> ''");
     }
 }

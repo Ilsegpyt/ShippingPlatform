@@ -88,8 +88,8 @@ public static class CustomsFinanceEndpoints
                     : Results.BadRequest(result.Error);
             }).RequirePermission(PermissionCatalog.CustomsFinanceEdit);
 
-        // { kind, egp, eur, usd, itemName, extraAmounts: [{ currencyCode, amount }] }: blank / null clears an amount.
-        // Not allowed on approved (or disbursed) requests.
+        // { kind, items: [{ itemName, egp, eur, usd, extraAmounts: [{ currencyCode, amount }] }] }: blank / null clears
+        // an amount; the list replaces the stored items (Arrival: one DTHC item). Not allowed on approved (or disbursed) requests.
         app.MapPut(
             "/api/customs-clearance/finance/{id:guid}/amounts",
             async (Guid id, UpdateCustomsFinanceAmountsRequest request, ISender sender, CancellationToken ct) =>
@@ -98,11 +98,7 @@ public static class CustomsFinanceEndpoints
                     new UpdateCustomsFinanceAmountsCommand(
                         id,
                         request.Kind ?? CustomsFinanceKind.Arrival,
-                        request.Egp,
-                        request.Eur,
-                        request.Usd,
-                        request.ItemName,
-                        request.ExtraAmounts),
+                        request.Items),
                     ct);
 
                 return result.IsSuccess
@@ -144,12 +140,8 @@ public sealed record ApproveCustomsFinanceRequest(string? Note, CustomsFinanceKi
 public sealed record RestoreCustomsFinanceRequest(CustomsFinanceKind? Kind = null);
 
 public sealed record UpdateCustomsFinanceAmountsRequest(
-    decimal? Egp,
-    decimal? Eur,
-    decimal? Usd,
     CustomsFinanceKind? Kind = null,
-    string? ItemName = null,
-    IReadOnlyList<CustomsFinanceExtraAmountInput>? ExtraAmounts = null);
+    IReadOnlyList<CustomsFinanceItemInput>? Items = null);
 
 public sealed record ExcludeCustomsFinanceRequest(
     CustomsFinanceExcludeMode Mode,

@@ -103,36 +103,7 @@ public sealed class GetCustomsFinanceHistoryQueryHandler(
             ct);
 
         var items = batches
-            .Select(b => new CustomsFinanceBatchDto(
-                b.Id,
-                b.ReferenceNumber,
-                b.Kind,
-                b.ApprovedAtUtc,
-                b.ApprovedByUserId,
-                b.ApprovedByName,
-                b.Note,
-                b.ShipmentCount,
-                b.TotalEgp,
-                b.TotalEur,
-                b.TotalUsd,
-                CustomsFinanceAmountsJson.Read(b.ExtraTotalsJson),
-                b.Items
-                    .OrderBy(i => i.ShipmentNumber)
-                    .ThenBy(i => i.Mbl)
-                    .Select(i => new CustomsFinanceBatchItemDto(
-                        i.Id,
-                        i.ShipmentId,
-                        i.ShipmentNumber,
-                        i.ClientId,
-                        i.Mbl,
-                        i.ShippingLine,
-                        i.ItemName,
-                        i.ReferenceDate,
-                        i.Egp,
-                        i.Eur,
-                        i.Usd,
-                        CustomsFinanceAmountsJson.Read(i.ExtraAmountsJson)))
-                    .ToList()))
+            .Select(CustomsFinanceBatchMapping.ToDto)
             .ToList();
 
         var activeExtras = items

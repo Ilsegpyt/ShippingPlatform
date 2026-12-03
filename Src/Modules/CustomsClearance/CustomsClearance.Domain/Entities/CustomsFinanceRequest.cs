@@ -4,7 +4,8 @@ namespace CustomsClearance.Domain.Entities;
 
 // Customs Finance state of one shipment per kind (Arrival / Release): unique on (ShipmentId, Kind),
 // created on the first amounts save / Approve / Exclude.
-// Egp / Eur / Usd are kept as columns for fast SQL totals; any other currency lives in ExtraAmounts.
+// The priced lines live in Items (Arrival: one "DTHC" item; Release: one or more expense items).
+// Shipment amounts are never stored here: they are summed from Items and their ExtraAmounts.
 public class CustomsFinanceRequest
 {
     public Guid Id { get; set; }
@@ -19,14 +20,7 @@ public class CustomsFinanceRequest
 
     public string? Note { get; set; }
 
-    // Arrival is always "DTHC"; Release holds the chosen expense type (or a custom description).
-    public string? ItemName { get; set; }
-
-    public decimal? Egp { get; set; }
-    public decimal? Eur { get; set; }
-    public decimal? Usd { get; set; }
-
-    public ICollection<CustomsFinanceExtraAmount> ExtraAmounts { get; set; } = new List<CustomsFinanceExtraAmount>();
+    public ICollection<CustomsFinanceRequestItem> Items { get; set; } = new List<CustomsFinanceRequestItem>();
 
     public DateTime? ApprovedAtUtc { get; set; }
     public string? ApprovedByName { get; set; }

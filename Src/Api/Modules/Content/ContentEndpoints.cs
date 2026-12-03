@@ -2,6 +2,9 @@
 using Api.Modules.Content.DeleteContent;
 using Api.Modules.Content.GetContentById;
 using Api.Modules.Content.GetContentChildren;
+using Api.Modules.Content.GetContentTree;
+using Api.Modules.Content.GetPostBySlug;
+using Api.Modules.Content.GetPosts;
 using Api.Modules.Content.GetRootContent;
 using Api.Modules.Content.UpdateContent;
 using Api.Modules.Content.UploadContentImage;
@@ -20,6 +23,9 @@ public static class ContentEndpoints
         UpdateContentEndpoint.Map(app);
         DeleteContentEndpoint.Map(app);
         UploadContentImageEndpoint.Map(app);
+        GetContentTreeEndpoint.Map(app);
+        GetPostsEndpoint.Map(app);
+        GetPostBySlugEndpoint.Map(app);
 
     }
 }

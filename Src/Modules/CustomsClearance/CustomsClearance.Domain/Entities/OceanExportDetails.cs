@@ -6,6 +6,9 @@ public class OceanExportDetails
 {
     public Guid ShipmentId { get; set; }
 
+    // Mirrors CustomsShipment.IsDeleted so the filtered unique indexes ignore Inactive shipments.
+    public bool IsDeleted { get; set; }
+
     public OceanExportCertificationType CertificationType { get; set; }
 
     public CustomsClearanceType ClearanceType { get; set; }

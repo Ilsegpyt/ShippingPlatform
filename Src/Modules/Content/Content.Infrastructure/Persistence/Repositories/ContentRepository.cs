@@ -1,6 +1,7 @@
 ﻿
 using ContentEntity = Content.Domain.Entities.Content;
 using Content.Application.Abstractions;
+using Content.Domain.Entities;
 using Microsoft.EntityFrameworkCore;
 using System.Text.RegularExpressions;
 
@@ -44,6 +45,50 @@ public sealed class ContentRepository : IContentRepository
             .AsNoTracking()
             .Where(x => x.ParentId == parentId)
             .ToListAsync(ct);
+    }
+
+    public async Task<IReadOnlyList<ContentSummary>> ListSummariesAsync(
+        int bodyPreviewLength,
+        CancellationToken ct)
+    {
+        return await ProjectSummaries(
+                _dbContext.Contents.AsNoTracking(),
+                bodyPreviewLength)
+            .ToListAsync(ct);
+    }
+
+    public async Task<IReadOnlyList<ContentSummary>> ListPostSummariesAsync(
+        int bodyPreviewLength,
+        CancellationToken ct)
+    {
+        var posts = _dbContext.Contents
+            .AsNoTracking()
+            .Where(x => x.Type == ContentType.Post)
+            .OrderBy(x => x.PublishedAt == null)
+            .ThenByDescending(x => x.PublishedAt)
+            .ThenBy(x => x.Title);
+
+        return await ProjectSummaries(posts, bodyPreviewLength)
+            .ToListAsync(ct);
+    }
+
+    // Only a bounded prefix of Body (SQL SUBSTRING) is read for excerpts.
+    private static IQueryable<ContentSummary> ProjectSummaries(
+        IQueryable<ContentEntity> query,
+        int bodyPreviewLength)
+    {
+        return query.Select(x => new ContentSummary(
+            x.Id,
+            x.ParentId,
+            x.Title,
+            x.Type,
+            x.FeaturedImage,
+            x.LinkUrl,
+            x.Category,
+            x.PublishedAt,
+            x.Body == null
+                ? null
+                : x.Body.Substring(0, bodyPreviewLength)));
     }
 
     // Checks whether another content item uses the specified image.

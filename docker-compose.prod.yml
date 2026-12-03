@@ -31,6 +31,9 @@ services:
 
       Notifications__FrontendBaseUrl: "https://ilsegypt.com"
 
+      # Seq ingestion-only port (internal network only)
+      Seq__ServerUrl: "http://seq:5341"
+
     volumes:
       - ./Src/Api/wwwroot/uploads:/app/wwwroot/uploads
       - ./Src/Api/Uploads/Recruitment:/app/Uploads/Recruitment
@@ -46,6 +49,31 @@ services:
     depends_on:
       db-init:
         condition: service_completed_successfully
+      seq:
+        condition: service_started
+
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8080/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 60s
+
+  seq:
+    image: datalust/seq:2026.2
+    environment:
+      ACCEPT_EULA: "Y"
+      SEQ_FIRSTRUN_ADMINPASSWORD: "${SEQ_ADMIN_PASSWORD:?SEQ_ADMIN_PASSWORD is required}"
+    volumes:
+      - seq_data:/data
+    ports:
+      # UI only on the VPS loopback (reach it through an SSH tunnel). Never 0.0.0.0.
+      - "127.0.0.1:5380:80"
+    mem_limit: 1g
+    memswap_limit: 1g
+    restart: unless-stopped
+    networks:
+      - app-network
 
   sqlserver:
     image: mcr.microsoft.com/mssql/server:2025-latest
@@ -103,6 +131,7 @@ services:
 
 volumes:
   sqlserver_data:
+  seq_data:
 
 networks:
   app-network:

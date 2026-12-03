@@ -17,6 +17,17 @@ public interface IContentRepository
         Guid? parentId,
         CancellationToken ct);
 
+    // Single no-tracking query returning every item as a lightweight summary.
+    Task<IReadOnlyList<ContentSummary>> ListSummariesAsync(
+        int bodyPreviewLength,
+        CancellationToken ct);
+
+    // Single no-tracking query returning Post summaries ordered by
+    // PublishedAt descending (nulls last).
+    Task<IReadOnlyList<ContentSummary>> ListPostSummariesAsync(
+        int bodyPreviewLength,
+        CancellationToken ct);
+
     void Delete(ContentEntity content);
 
     // Checks whether an image URL is referenced by another content item.

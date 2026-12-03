@@ -6,3 +6,6 @@ public sealed record UpdateInternalUserEmailRequestBody(
 public sealed record UpdateInternalUserProfileRequestBody(
     string Name,
     string? Phone);
+
+public sealed record ChangeInternalUserRoleRequestBody(
+    Guid RoleId);

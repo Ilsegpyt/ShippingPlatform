@@ -7,6 +7,7 @@ using Api.BackgroundJobs;
 using Api.Infrastructure;
 using Api.Infrastructure.Email;
 using Api.Infrastructure.ExceptionHandling;
+using Api.Infrastructure.HealthChecks;
 using Api.Modules.Content;
 using Api.Modules.Customers;
 using Api.Modules.Identity;
@@ -36,6 +37,8 @@ using CustomsClearance.Application;
 using CustomsClearance.Infrastructure;
 using Reports.Application;
 using Reports.Infrastructure;
+using Serilog;
+using Serilog.Events;
 using Transporters.Application;
 using Transporters.Infrastructure;
 using Website.Application;
@@ -44,10 +47,21 @@ using Website.Infrastructure;
 var builder = WebApplication.CreateBuilder(args);
 
 // ==================================================
-// Logging
+// Logging (Serilog: Console always, Seq only when Seq:ServerUrl is set)
 // ==================================================
-builder.Logging.AddConsole();
-builder.Logging.AddDebug();
+builder.Host.UseSerilog((context, loggerConfiguration) =>
+{
+    loggerConfiguration.ReadFrom.Configuration(context.Configuration);
+
+    var seqServerUrl = context.Configuration["Seq:ServerUrl"];
+    if (!string.IsNullOrWhiteSpace(seqServerUrl))
+    {
+        var seqApiKey = context.Configuration["Seq:ApiKey"];
+        loggerConfiguration.WriteTo.Seq(
+            seqServerUrl,
+            apiKey: string.IsNullOrWhiteSpace(seqApiKey) ? null : seqApiKey);
+    }
+});
 
 // ==================================================
 // CORS
@@ -152,6 +166,12 @@ builder.Services.AddRateLimiter(options =>
                 if (HttpMethods.IsOptions(httpContext.Request.Method))
                 {
                     return RateLimitPartition.GetNoLimiter("OPTIONS");
+                }
+
+                // Never rate-limit health checks (Docker / uptime probes)
+                if (httpContext.Request.Path.Equals("/health", StringComparison.OrdinalIgnoreCase))
+                {
+                    return RateLimitPartition.GetNoLimiter("health");
                 }
 
                 // 2. Authenticated user: partition by UserId with generous burst capacity for dashboards & multi-tabs
@@ -266,7 +286,14 @@ builder.Services.AddScoped<ICurrentUser, CurrentUser>();
 // ==================================================
 builder.Services.AddExceptionHandler<FluentValidationExceptionHandler>();
 builder.Services.AddExceptionHandler<ConflictExceptionHandler>();
+builder.Services.AddExceptionHandler<UnhandledExceptionHandler>(); // must stay last (catch-all)
 builder.Services.AddProblemDetails();
+
+// ==================================================
+// Health Checks
+// ==================================================
+builder.Services.AddHealthChecks()
+    .AddCheck<SqlServerHealthCheck>("sqlserver", tags: ["db"]);
 
 // ==================================================
 // Background Jobs & Email
@@ -322,39 +349,39 @@ if (app.Environment.IsDevelopment())
 // ==================================================
 app.UseForwardedHeaders();
 app.UseExceptionHandler();
+
+// One structured event per request (after ForwardedHeaders so ClientIP is the real client IP).
+// UserId is read in EnrichDiagnosticContext, which runs at request completion (after authentication).
+app.UseSerilogRequestLogging(options =>
+{
+    options.MessageTemplate =
+        "HTTP {RequestMethod} {RequestPath} responded {StatusCode} in {Elapsed:0.0000} ms";
+
+    options.GetLevel = (httpContext, _, exception) =>
+        exception is not null || httpContext.Response.StatusCode >= 500
+            ? LogEventLevel.Error
+            : httpContext.Request.Path.StartsWithSegments("/health")
+                ? LogEventLevel.Verbose
+                : LogEventLevel.Information;
+
+    options.EnrichDiagnosticContext = (diagnosticContext, httpContext) =>
+    {
+        diagnosticContext.Set("TraceId", httpContext.TraceIdentifier);
+        diagnosticContext.Set("ClientIP", httpContext.Connection.RemoteIpAddress?.ToString());
+
+        if (httpContext.User.Identity?.IsAuthenticated == true)
+        {
+            diagnosticContext.Set(
+                "UserId",
+                httpContext.User.FindFirstValue(ClaimTypes.NameIdentifier)
+                ?? httpContext.User.FindFirstValue("sub"));
+        }
+    };
+});
+
 app.UseRouting();
 app.UseCors("Frontend");
 app.UseStaticFiles();
-
-// Log incoming requests and their response status codes
-app.Use(async (context, next) =>
-{
-    var logger = context.RequestServices
-        .GetRequiredService<ILoggerFactory>()
-        .CreateLogger("RequestLogging");
-
-    var path = context.Request.Path.Value ?? string.Empty;
-
-    if (path.StartsWith("/api", StringComparison.OrdinalIgnoreCase))
-    {
-        logger.LogInformation(
-            "API REQUEST START | {Method} {Path} | IP: {IP}",
-            context.Request.Method,
-            context.Request.Path,
-            context.Connection.RemoteIpAddress?.ToString());
-    }
-
-    await next();
-
-    if (path.StartsWith("/api", StringComparison.OrdinalIgnoreCase))
-    {
-        logger.LogInformation(
-            "API REQUEST END | {Method} {Path} | Status: {StatusCode}",
-            context.Request.Method,
-            context.Request.Path,
-            context.Response.StatusCode);
-    }
-});
 
 app.UseAuthentication();
 app.UseAuthorization();
@@ -376,6 +403,8 @@ using (var scope = app.Services.CreateScope())
 // ==================================================
 // Endpoint Mapping
 // ==================================================
+app.MapHealthChecks("/health").AllowAnonymous();
+
 app.MapIdentityEndpoints();
 app.MapCustomersEndpoints();
 app.MapReportsEndpoints();

@@ -29,16 +29,14 @@ public sealed record ExcludeCustomsFinanceCommand(
 public sealed record RestoreCustomsFinanceCommand(Guid ShipmentId, CustomsFinanceKind Kind) : IRequest<Result>;
 
 // Amounts: editable from Forecast, Finance Request and Excluded (blank = null). Not on Approved / Disbursed requests.
-// ItemName: forced to "DTHC" for Arrival; the chosen expense type (optional) for Release.
-// ExtraAmounts: any currency besides EGP / EUR / USD; the list replaces the stored extras.
+// Items replace the stored items in order (item N -> Ordinal N); each has its own EGP / EUR / USD and extras
+// (any currency besides EGP / EUR / USD, unique within the item; items may share a currency).
+// Arrival: normalized to one "DTHC" item (at most one item accepted). Release: 0..MaxItems items, each with an
+// expense type; an empty list clears every item. Shipment totals are always summed from the items.
 public sealed record UpdateCustomsFinanceAmountsCommand(
     Guid ShipmentId,
     CustomsFinanceKind Kind,
-    decimal? Egp,
-    decimal? Eur,
-    decimal? Usd,
-    string? ItemName,
-    IReadOnlyList<CustomsFinanceExtraAmountInput>? ExtraAmounts)
+    IReadOnlyList<CustomsFinanceItemInput>? Items)
     : IRequest<Result>;
 
 // Batch approval (Approved Requests -> History): the selected Approved requests become Disbursed under one reference.
@@ -48,18 +46,46 @@ public sealed record ApproveCustomsFinanceBatchCommand(
     string? Note)
     : IRequest<Result<CustomsFinanceBatchDto>>;
 
-public sealed partial class UpdateCustomsFinanceAmountsCommandValidator : AbstractValidator<UpdateCustomsFinanceAmountsCommand>
+public sealed class UpdateCustomsFinanceAmountsCommandValidator : AbstractValidator<UpdateCustomsFinanceAmountsCommand>
+{
+    public UpdateCustomsFinanceAmountsCommandValidator()
+    {
+        RuleFor(x => x.ShipmentId).NotEmpty();
+        RuleFor(x => x.Kind).IsInEnum();
+
+        RuleFor(x => x.Items)
+            .Must(items => items!.Count <= 1)
+            .WithMessage("Arrival finance has a single DTHC item.")
+            .When(x => x.Kind == CustomsFinanceKind.Arrival && x.Items is not null);
+
+        RuleFor(x => x.Items)
+            .Must(items => items!.Count <= CustomsFinanceItem.MaxItems)
+            .WithMessage($"Up to {CustomsFinanceItem.MaxItems} items are allowed per shipment.")
+            .When(x => x.Items is not null);
+
+        RuleForEach(x => x.Items)
+            .NotNull()
+            .SetValidator(new CustomsFinanceItemInputValidator());
+
+        // Arrival is always "DTHC" (the name sent is ignored); every Release item needs its expense type.
+        RuleForEach(x => x.Items)
+            .Must(item => item is null || !string.IsNullOrWhiteSpace(item.ItemName))
+            .WithMessage("Choose the item / expense type for every Release item.")
+            .When(x => x.Kind == CustomsFinanceKind.Release);
+    }
+}
+
+public sealed partial class CustomsFinanceItemInputValidator : AbstractValidator<CustomsFinanceItemInput>
 {
     private static readonly string[] BaseCurrencies = ["EGP", "EUR", "USD"];
 
     [GeneratedRegex("^[A-Z0-9]{2,6}$")]
     private static partial Regex CurrencyCodePattern();
 
-    public UpdateCustomsFinanceAmountsCommandValidator()
+    // Parameterless: validators are registered in DI by assembly scan. Kind-specific rules live on the command validator.
+    public CustomsFinanceItemInputValidator()
     {
-        RuleFor(x => x.ShipmentId).NotEmpty();
-        RuleFor(x => x.Kind).IsInEnum();
-        RuleFor(x => x.ItemName).MaximumLength(150);
+        RuleFor(x => x.ItemName).MaximumLength(150).WithMessage("Item names allow up to 150 characters.");
 
         RuleFor(x => x.Egp)
             .GreaterThanOrEqualTo(0).WithMessage("EGP cannot be negative.")
@@ -77,15 +103,16 @@ public sealed partial class UpdateCustomsFinanceAmountsCommandValidator : Abstra
             .When(x => x.Usd is not null);
 
         RuleFor(x => x.ExtraAmounts)
-            .Must(list => list!.Count <= 20).WithMessage("Up to 20 extra currencies are allowed.")
+            .Must(list => list!.Count <= CustomsFinanceItem.MaxExtraCurrencies)
+            .WithMessage($"Up to {CustomsFinanceItem.MaxExtraCurrencies} extra currencies are allowed per item.")
             .Must(list => list!
-                    .Select(e => CustomsFinanceRules.NormalizeCurrency(e.CurrencyCode))
+                    .Select(e => CustomsFinanceRules.NormalizeCurrency(e?.CurrencyCode))
                     .Distinct(StringComparer.Ordinal)
                     .Count() == list!.Count)
-            .WithMessage("Each extra currency can appear only once.")
+            .WithMessage("Each extra currency can appear only once within an item.")
             .When(x => x.ExtraAmounts is not null);
 
-        RuleForEach(x => x.ExtraAmounts).ChildRules(extra =>
+        RuleForEach(x => x.ExtraAmounts).NotNull().ChildRules(extra =>
         {
             extra.RuleFor(e => e.CurrencyCode)
                 .Must(code => CurrencyCodePattern().IsMatch(CustomsFinanceRules.NormalizeCurrency(code)))
@@ -125,18 +152,70 @@ public sealed class UpdateCustomsFinanceAmountsCommandHandler(
         }
 
         // Status (Draft / Pending / Deferred / OnHold) stays as it is.
-        request.Egp = cmd.Egp;
-        request.Eur = cmd.Eur;
-        request.Usd = cmd.Usd;
-        request.ItemName = cmd.Kind == CustomsFinanceKind.Arrival
-            ? CustomsFinanceItem.Arrival
-            : CustomsFinanceRules.Clean(cmd.ItemName);
+        var inputs = cmd.Items ?? [];
+        if (cmd.Kind == CustomsFinanceKind.Arrival)
+        {
+            // Always exactly one "DTHC" item (blank amounts when none were sent).
+            var first = inputs.Count > 0 ? inputs[0] : null;
+            inputs = [new CustomsFinanceItemInput(CustomsFinanceItem.Arrival, first?.Egp, first?.Eur, first?.Usd, first?.ExtraAmounts)];
+        }
 
-        // Replace extras: update matching codes in place (keeps the unique index happy), drop the rest, add new ones.
-        var wanted = (cmd.ExtraAmounts ?? [])
+        // Item N is written to Ordinal N. Existing rows keep their Ordinal and are updated in place, extra ordinals
+        // are deleted and missing ones added, so the unique (FinanceRequestId, Ordinal) index never sees a clash.
+        var existingByOrdinal = request.Items.ToDictionary(i => i.Ordinal);
+
+        for (var index = 0; index < inputs.Count; index++)
+        {
+            var input = inputs[index];
+            var ordinal = index + 1;
+
+            if (!existingByOrdinal.Remove(ordinal, out var item))
+            {
+                item = new CustomsFinanceRequestItem
+                {
+                    Id = Guid.NewGuid(),
+                    FinanceRequestId = request.Id,
+                    Ordinal = ordinal,
+                };
+                request.Items.Add(item);
+                customsFinanceRepository.AddItem(item);
+            }
+
+            // Release names are required by the validator, so Clean never yields null here.
+            item.ItemName = cmd.Kind == CustomsFinanceKind.Arrival
+                ? CustomsFinanceItem.Arrival
+                : CustomsFinanceRules.Clean(input.ItemName) ?? CustomsFinanceItem.Other;
+            item.Egp = input.Egp;
+            item.Eur = input.Eur;
+            item.Usd = input.Usd;
+            SyncExtras(item, input.ExtraAmounts);
+        }
+
+        foreach (var stale in existingByOrdinal.Values)
+        {
+            foreach (var extra in stale.ExtraAmounts.ToList())
+                customsFinanceRepository.RemoveExtraAmount(extra);
+
+            request.Items.Remove(stale);
+            customsFinanceRepository.RemoveItem(stale);
+        }
+
+        request.UpdatedAtUtc = clock.GetUtcNow().UtcDateTime;
+        request.UpdatedByName = await CustomsFinanceRules.UserNameAsync(currentUser, ct);
+
+        await customsClearanceUnitOfWork.SaveChangesAsync(ct);
+
+        return Result.Success();
+    }
+
+    // Replace an item's extras: update matching codes in place (keeps the per-item unique index happy),
+    // drop the rest, add new ones.
+    private void SyncExtras(CustomsFinanceRequestItem item, IReadOnlyList<CustomsFinanceExtraAmountInput>? extras)
+    {
+        var wanted = (extras ?? [])
             .ToDictionary(e => CustomsFinanceRules.NormalizeCurrency(e.CurrencyCode), e => e.Amount, StringComparer.Ordinal);
 
-        foreach (var existing in request.ExtraAmounts.ToList())
+        foreach (var existing in item.ExtraAmounts.ToList())
         {
             if (wanted.Remove(existing.CurrencyCode, out var amount))
             {
@@ -144,7 +223,7 @@ public sealed class UpdateCustomsFinanceAmountsCommandHandler(
             }
             else
             {
-                request.ExtraAmounts.Remove(existing);
+                item.ExtraAmounts.Remove(existing);
                 customsFinanceRepository.RemoveExtraAmount(existing);
             }
         }
@@ -154,20 +233,13 @@ public sealed class UpdateCustomsFinanceAmountsCommandHandler(
             var extra = new CustomsFinanceExtraAmount
             {
                 Id = Guid.NewGuid(),
-                FinanceRequestId = request.Id,
+                FinanceRequestItemId = item.Id,
                 CurrencyCode = code,
                 Amount = amount,
             };
-            request.ExtraAmounts.Add(extra);
+            item.ExtraAmounts.Add(extra);
             customsFinanceRepository.AddExtraAmount(extra);
         }
-
-        request.UpdatedAtUtc = clock.GetUtcNow().UtcDateTime;
-        request.UpdatedByName = await CustomsFinanceRules.UserNameAsync(currentUser, ct);
-
-        await customsClearanceUnitOfWork.SaveChangesAsync(ct);
-
-        return Result.Success();
     }
 }
 
@@ -372,21 +444,21 @@ public sealed class ApproveCustomsFinanceBatchCommandHandler(
             ApprovedByName = userName,
             Note = CustomsFinanceRules.Clean(cmd.Note),
             ShipmentCount = requests.Count,
-            TotalEgp = CustomsFinanceRules.SumOrNull(requests.Select(r => r.Egp)),
-            TotalEur = CustomsFinanceRules.SumOrNull(requests.Select(r => r.Eur)),
-            TotalUsd = CustomsFinanceRules.SumOrNull(requests.Select(r => r.Usd)),
-            ExtraTotalsJson = CustomsFinanceAmountsJson.Write(
-                requests
-                    .SelectMany(r => r.ExtraAmounts)
-                    .GroupBy(e => e.CurrencyCode, StringComparer.Ordinal)
-                    .ToDictionary(g => g.Key, g => g.Sum(e => e.Amount), StringComparer.Ordinal)),
         };
+
+        // Shipment and batch totals are summed from the items.
+        var allItems = requests.SelectMany(r => r.Items).ToList();
+        batch.TotalEgp = CustomsFinanceRules.SumOrNull(allItems.Select(i => i.Egp));
+        batch.TotalEur = CustomsFinanceRules.SumOrNull(allItems.Select(i => i.Eur));
+        batch.TotalUsd = CustomsFinanceRules.SumOrNull(allItems.Select(i => i.Usd));
+        batch.ExtraTotalsJson = CustomsFinanceAmountsJson.Write(CustomsFinanceRules.SumExtras(allItems.SelectMany(i => i.ExtraAmounts)));
 
         foreach (var request in requests)
         {
             var shipment = shipmentsById[request.ShipmentId];
+            var items = request.Items.OrderBy(i => i.Ordinal).ToList();
 
-            batch.Items.Add(new CustomsFinanceApprovalBatchItem
+            var batchItem = new CustomsFinanceApprovalBatchItem
             {
                 Id = Guid.NewGuid(),
                 BatchId = batch.Id,
@@ -395,14 +467,29 @@ public sealed class ApproveCustomsFinanceBatchCommandHandler(
                 ClientId = shipment.ClientId,
                 Mbl = shipment.Mbl,
                 ShippingLine = shipment.ShippingLine,
-                ItemName = cmd.Kind == CustomsFinanceKind.Arrival ? CustomsFinanceItem.Arrival : request.ItemName,
                 ReferenceDate = cmd.Kind == CustomsFinanceKind.Arrival ? shipment.EtaDate : shipment.AtaDate,
-                Egp = request.Egp,
-                Eur = request.Eur,
-                Usd = request.Usd,
-                ExtraAmountsJson = CustomsFinanceAmountsJson.Write(
-                    request.ExtraAmounts.ToDictionary(e => e.CurrencyCode, e => e.Amount, StringComparer.Ordinal)),
-            });
+                Egp = CustomsFinanceRules.SumOrNull(items.Select(i => i.Egp)),
+                Eur = CustomsFinanceRules.SumOrNull(items.Select(i => i.Eur)),
+                Usd = CustomsFinanceRules.SumOrNull(items.Select(i => i.Usd)),
+                ExtraAmountsJson = CustomsFinanceAmountsJson.Write(CustomsFinanceRules.SumExtras(items.SelectMany(i => i.ExtraAmounts))),
+            };
+
+            foreach (var item in items)
+            {
+                batchItem.Lines.Add(new CustomsFinanceApprovalBatchItemLine
+                {
+                    Id = Guid.NewGuid(),
+                    BatchItemId = batchItem.Id,
+                    Ordinal = item.Ordinal,
+                    ItemName = cmd.Kind == CustomsFinanceKind.Arrival ? CustomsFinanceItem.Arrival : item.ItemName,
+                    Egp = item.Egp,
+                    Eur = item.Eur,
+                    Usd = item.Usd,
+                    ExtraAmountsJson = CustomsFinanceAmountsJson.Write(CustomsFinanceRules.SumExtras(item.ExtraAmounts)),
+                });
+            }
+
+            batch.Items.Add(batchItem);
 
             // Approved timestamp / user are kept; the request leaves Approved Requests for History.
             request.Status = CustomsFinanceStatus.Disbursed;
@@ -414,36 +501,7 @@ public sealed class ApproveCustomsFinanceBatchCommandHandler(
 
         await customsClearanceUnitOfWork.SaveChangesAsync(ct);
 
-        return Result.Success(new CustomsFinanceBatchDto(
-            batch.Id,
-            batch.ReferenceNumber,
-            batch.Kind,
-            batch.ApprovedAtUtc,
-            batch.ApprovedByUserId,
-            batch.ApprovedByName,
-            batch.Note,
-            batch.ShipmentCount,
-            batch.TotalEgp,
-            batch.TotalEur,
-            batch.TotalUsd,
-            CustomsFinanceAmountsJson.Read(batch.ExtraTotalsJson),
-            batch.Items
-                .OrderBy(i => i.ShipmentNumber)
-                .ThenBy(i => i.Mbl)
-                .Select(i => new CustomsFinanceBatchItemDto(
-                    i.Id,
-                    i.ShipmentId,
-                    i.ShipmentNumber,
-                    i.ClientId,
-                    i.Mbl,
-                    i.ShippingLine,
-                    i.ItemName,
-                    i.ReferenceDate,
-                    i.Egp,
-                    i.Eur,
-                    i.Usd,
-                    CustomsFinanceAmountsJson.Read(i.ExtraAmountsJson)))
-                .ToList()));
+        return Result.Success(CustomsFinanceBatchMapping.ToDto(batch));
     }
 }
 
@@ -453,15 +511,37 @@ internal static class CustomsFinanceRules
 
     public const string AlreadyDisbursed = "This finance request was already approved in a batch (see History).";
 
-    public static CustomsFinanceRequest New(Guid shipmentId, CustomsFinanceKind kind, CustomsFinanceStatus status) =>
-        new()
+    // Arrival starts with its single (blank) "DTHC" item; Release starts with no items.
+    // Added through the repository with the request (DbSet.Add tracks the whole graph).
+    public static CustomsFinanceRequest New(Guid shipmentId, CustomsFinanceKind kind, CustomsFinanceStatus status)
+    {
+        var request = new CustomsFinanceRequest
         {
             Id = Guid.NewGuid(),
             ShipmentId = shipmentId,
             Kind = kind,
             Status = status,
-            ItemName = kind == CustomsFinanceKind.Arrival ? CustomsFinanceItem.Arrival : null,
         };
+
+        if (kind == CustomsFinanceKind.Arrival)
+        {
+            request.Items.Add(new CustomsFinanceRequestItem
+            {
+                Id = Guid.NewGuid(),
+                FinanceRequestId = request.Id,
+                Ordinal = 1,
+                ItemName = CustomsFinanceItem.Arrival,
+            });
+        }
+
+        return request;
+    }
+
+    // Per-currency sums of extra amounts (codes are already normalized).
+    public static IReadOnlyDictionary<string, decimal> SumExtras(IEnumerable<CustomsFinanceExtraAmount> extras) =>
+        extras
+            .GroupBy(e => e.CurrencyCode, StringComparer.Ordinal)
+            .ToDictionary(g => g.Key, g => g.Sum(e => e.Amount), StringComparer.Ordinal);
 
     public static async Task<CustomsFinanceRequest> GetOrAddAsync(
         ICustomsFinanceRepository repository,

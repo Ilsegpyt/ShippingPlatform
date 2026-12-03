@@ -1,5 +1,6 @@
 ﻿using BuildingBlocks.Application;
 using Identity.Api.InternalUsers;
+using Identity.Application.InternalUsers.ChangeInternalUserRole;
 using Identity.Application.InternalUsers.ChangeInternalUserStatus;
 using Identity.Application.InternalUsers.CreateInternalUser;
 using Identity.Application.InternalUsers.DeleteInternalUser;
@@ -26,6 +27,7 @@ public static class InternalUserEndpoints
         MapDelete(users);
         MapGetAll(users);
         MapChangeStatus(users);
+        MapChangeRole(users);
 
     }
 
@@ -152,4 +154,24 @@ public static class InternalUserEndpoints
         .RequirePermission(PermissionCatalog.UsersEdit);
     }
 
+    private static void MapChangeRole(IEndpointRouteBuilder users)
+    {
+        users.MapPut("/{id:guid}/role", async (
+            Guid id,
+            ChangeInternalUserRoleRequestBody body,
+            ISender sender,
+            CancellationToken ct) =>
+        {
+            var result = await sender.Send(
+                new ChangeInternalUserRoleCommand(
+                    id,
+                    body.RoleId),
+                ct);
+
+            return result.IsSuccess
+                ? Results.NoContent()
+                : Results.BadRequest(result.Error);
+        })
+        .RequirePermission(PermissionCatalog.UsersEdit);
+    }
 }

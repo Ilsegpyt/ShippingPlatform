@@ -40,9 +40,30 @@ public class CustomsFinanceApprovalBatchItem
     public Guid ClientId { get; set; }
     public string Mbl { get; set; } = null!;
     public string? ShippingLine { get; set; }
-    public string? ItemName { get; set; }
 
     public DateOnly? ReferenceDate { get; set; } // ETA for Arrival, ATA for Release
+
+    // Shipment totals (sum of the lines).
+    public decimal? Egp { get; set; }
+    public decimal? Eur { get; set; }
+    public decimal? Usd { get; set; }
+
+    public string? ExtraAmountsJson { get; set; } // { "GBP": 500.00, ... }
+
+    // Snapshot of the request's priced items (Arrival: one "DTHC" line).
+    public ICollection<CustomsFinanceApprovalBatchItemLine> Lines { get; set; } = new List<CustomsFinanceApprovalBatchItemLine>();
+}
+
+// One priced item of a shipment inside an approval batch (immutable snapshot).
+public class CustomsFinanceApprovalBatchItemLine
+{
+    public Guid Id { get; set; }
+
+    public Guid BatchItemId { get; set; }
+
+    public int Ordinal { get; set; }
+
+    public string? ItemName { get; set; }
 
     public decimal? Egp { get; set; }
     public decimal? Eur { get; set; }

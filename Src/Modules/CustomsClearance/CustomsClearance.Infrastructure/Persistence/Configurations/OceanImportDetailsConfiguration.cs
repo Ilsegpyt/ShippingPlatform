@@ -117,16 +117,16 @@ public class OceanImportDetailsConfiguration
         builder.HasIndex(x => x.AcidNumber)
             .IsUnique()
             .HasDatabaseName("UX_OceanImportDetails_AcidNumber")
-            .HasFilter("[AcidNumber] IS NOT NULL AND [AcidNumber] <> ''");
+            .HasFilter("[IsDeleted] = 0 AND [AcidNumber] IS NOT NULL AND [AcidNumber] <> ''");
 
         builder.HasIndex(x => x.Mbl)
             .IsUnique()
             .HasDatabaseName("UX_OceanImportDetails_Mbl")
-            .HasFilter("[Mbl] IS NOT NULL AND [Mbl] <> ''");
+            .HasFilter("[IsDeleted] = 0 AND [Mbl] IS NOT NULL AND [Mbl] <> ''");
 
         builder.HasIndex(x => x.Hbl)
             .IsUnique()
             .HasDatabaseName("UX_OceanImportDetails_Hbl")
-            .HasFilter("[Hbl] IS NOT NULL AND [Hbl] <> ''");
+            .HasFilter("[IsDeleted] = 0 AND [Hbl] IS NOT NULL AND [Hbl] <> ''");
     }
 }

@@ -88,9 +88,6 @@ public class CustomsFinanceApprovalBatchItemConfiguration
         builder.Property(x => x.ShippingLine)
             .HasMaxLength(200);
 
-        builder.Property(x => x.ItemName)
-            .HasMaxLength(150);
-
         builder.Property(x => x.ReferenceDate)
             .HasColumnType("date");
 
@@ -103,7 +100,50 @@ public class CustomsFinanceApprovalBatchItemConfiguration
         builder.Property(x => x.Usd)
             .HasColumnType("decimal(18,2)");
 
+        builder.HasMany(x => x.Lines)
+            .WithOne()
+            .HasForeignKey(x => x.BatchItemId)
+            .OnDelete(DeleteBehavior.Cascade);
+
         builder.HasIndex(x => x.ShipmentId)
             .HasDatabaseName("IX_CustomsFinanceApprovalBatchItems_ShipmentId");
+    }
+}
+
+public class CustomsFinanceApprovalBatchItemLineConfiguration
+    : IEntityTypeConfiguration<CustomsFinanceApprovalBatchItemLine>
+{
+    public void Configure(EntityTypeBuilder<CustomsFinanceApprovalBatchItemLine> builder)
+    {
+        builder.ToTable("CustomsFinanceApprovalBatchItemLines", table =>
+        {
+            table.HasCheckConstraint(
+                "CK_CustomsFinanceApprovalBatchItemLines_Ordinal",
+                "[Ordinal] >= 1");
+        });
+
+        builder.HasKey(x => x.Id);
+
+        builder.Property(x => x.Id)
+            .ValueGeneratedNever();
+
+        builder.Property(x => x.Ordinal)
+            .IsRequired();
+
+        builder.Property(x => x.ItemName)
+            .HasMaxLength(150);
+
+        builder.Property(x => x.Egp)
+            .HasColumnType("decimal(18,2)");
+
+        builder.Property(x => x.Eur)
+            .HasColumnType("decimal(18,2)");
+
+        builder.Property(x => x.Usd)
+            .HasColumnType("decimal(18,2)");
+
+        builder.HasIndex(x => new { x.BatchItemId, x.Ordinal })
+            .IsUnique()
+            .HasDatabaseName("UX_CustomsFinanceApprovalBatchItemLines_BatchItemId_Ordinal");
     }
 }
