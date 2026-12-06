@@ -40,6 +40,11 @@ public interface IOperationRepository
         Guid operationId,
         CancellationToken cancellationToken = default);
 
+    /// <summary>Status history of an operation (deleted ones included), newest first; null if the operation does not exist.</summary>
+    Task<IReadOnlyList<Operations.GetOperationStatusAudits.OperationStatusAuditDto>?> GetStatusAuditsAsync(
+        Guid operationId,
+        CancellationToken cancellationToken = default);
+
     Task<IReadOnlyList<Operation>> GetAllWithDetailsAsync(
         bool onlyActive = false,
         CancellationToken cancellationToken = default);

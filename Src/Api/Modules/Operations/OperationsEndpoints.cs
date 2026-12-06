@@ -36,6 +36,7 @@ using Api.Modules.Operations.Fcl.GetDeletedOperations;
 using Api.Modules.Operations.Fcl.GetDeliveredOperations;
 using Api.Modules.Operations.Fcl.GetFclSuggestions;
 using Api.Modules.Operations.Fcl.GetOperationById;
+using Api.Modules.Operations.Fcl.GetOperationStatusAudits;
 using Api.Modules.Operations.Fcl.GetOperationCustomers;
 using Api.Modules.Operations.Fcl.GetOperationDrivers;
 using Api.Modules.Operations.Fcl.GetOperationPorts;
@@ -129,6 +130,7 @@ public static class OperationsEndpoints
         GetAllOperationsEndpoint.Map(app);
         GetFclFilterOptionsEndpoint.Map(app);
         GetOperationByIdEndpoint.Map(app);
+        GetOperationStatusAuditsEndpoint.Map(app);
         GetDeliveredOperationsEndpoint.Map(app);
         GetAdvancedOperationsSearchEndpoint.Map(app);
         ExportOperationsExcelEndpoint.Map(app);

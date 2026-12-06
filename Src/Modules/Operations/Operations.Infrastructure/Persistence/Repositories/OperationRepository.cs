@@ -346,6 +346,46 @@ public sealed class OperationRepository(
             .ToListAsync(cancellationToken);
     }
 
+    public async Task<IReadOnlyList<Application.Operations.GetOperationStatusAudits.OperationStatusAuditDto>?> GetStatusAuditsAsync(
+        Guid operationId,
+        CancellationToken cancellationToken = default)
+    {
+        // Deleted operations keep their history (Inactive archive), so the soft-delete filter is skipped here.
+        var operation = await dbContext.Operations
+            .AsNoTracking()
+            .IgnoreQueryFilters()
+            .Where(x => x.Id == operationId)
+            .Select(x => new { x.CreatedByUserId, x.CreatedByName, x.DeliveredByUserId, x.DeliveredByName })
+            .FirstOrDefaultAsync(cancellationToken);
+
+        if (operation is null)
+            return null;
+
+        var audits = await dbContext.OperationStatusAudits
+            .AsNoTracking()
+            .Where(a => a.OperationId == operationId)
+            .OrderByDescending(a => a.AtUtc)
+            .ThenByDescending(a => a.Id)
+            .Select(a => new { a.Id, a.OperationId, a.BeforeStatus, a.AfterStatus, a.UserId, a.AtUtc })
+            .ToListAsync(cancellationToken);
+
+        // Same name resolution as the FTL status-audits endpoint: known names from the operation, else the user id.
+        return audits
+            .Select(a => new Application.Operations.GetOperationStatusAudits.OperationStatusAuditDto(
+                a.Id,
+                a.OperationId,
+                a.BeforeStatus.ToString(),
+                a.AfterStatus.ToString(),
+                a.UserId,
+                a.UserId == operation.CreatedByUserId
+                    ? operation.CreatedByName
+                    : (a.UserId == operation.DeliveredByUserId && !string.IsNullOrWhiteSpace(operation.DeliveredByName)
+                        ? operation.DeliveredByName
+                        : null),
+                a.AtUtc))
+            .ToList();
+    }
+
     public async Task<OperationsCountsDto> GetCountsAsync(
         CancellationToken cancellationToken = default)
     {
