@@ -108,7 +108,13 @@ builder.Services.Configure<ForwardedHeadersOptions>(options =>
     options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
     options.KnownIPNetworks.Clear();
     options.KnownProxies.Clear();
-    options.ForwardLimit = null; // Accept multiple hops (e.g. Cloudflare -> Nginx -> Kestrel)
+
+    // Trust ONLY the last N entries of X-Forwarded-For (the ones our own proxies wrote).
+    // Anything further left is client-supplied and spoofable, so it must never become the client IP
+    // (otherwise IP rate limits on login / forgot-password can be bypassed with a fake header).
+    // N = number of proxies in front of Kestrel. Prod: host proxy (TLS) -> frontend nginx container = 2.
+    // If Cloudflare is added in front, set ForwardedHeaders:ForwardLimit to 3.
+    options.ForwardLimit = builder.Configuration.GetValue("ForwardedHeaders:ForwardLimit", 2);
 });
 
 // ==================================================
@@ -149,11 +155,22 @@ builder.Services.AddRateLimiter(options =>
         context.HttpContext.Response.ContentType =
             "application/json";
 
-        context.HttpContext.Response.Headers.RetryAfter = "3";
+        // Fixed-window policies (Login / ForgotPassword) know the real wait time;
+        // token-bucket limiters don't, so they keep the short default.
+        var retryAfterSeconds =
+            context.Lease.TryGetMetadata(MetadataName.RetryAfter, out var retryAfter)
+                ? (int)Math.Ceiling(retryAfter.TotalSeconds)
+                : 3;
+
+        context.HttpContext.Response.Headers.RetryAfter = retryAfterSeconds.ToString();
+
+        var waitText = retryAfterSeconds >= 60
+            ? $"{(int)Math.Ceiling(retryAfterSeconds / 60.0)} minute(s)"
+            : "a few seconds";
 
         await context.HttpContext.Response.WriteAsJsonAsync(new
         {
-            message = "You have exceeded the allowed number of requests. Please try again in a few seconds."
+            message = $"You have exceeded the allowed number of requests. Please try again in {waitText}."
         }, cancellationToken);
     };
 
@@ -225,6 +242,25 @@ builder.Services.AddRateLimiter(options =>
             {
                 PermitLimit = 5,
                 Window = TimeSpan.FromMinutes(1),
+                QueueLimit = 0,
+                AutoReplenishment = true
+            });
+    });
+
+    // Forgot password: 5 requests per 15 minutes per IP (stops mass email probing).
+    // The per-email limit lives in ForgotPasswordCommandHandler and never returns 429.
+    options.AddPolicy("ForgotPasswordPolicy", httpContext =>
+    {
+        var ipAddress =
+            httpContext.Connection.RemoteIpAddress?.ToString()
+            ?? "unknown";
+
+        return RateLimitPartition.GetFixedWindowLimiter(
+            ipAddress,
+            _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = 5,
+                Window = TimeSpan.FromMinutes(15),
                 QueueLimit = 0,
                 AutoReplenishment = true
             });

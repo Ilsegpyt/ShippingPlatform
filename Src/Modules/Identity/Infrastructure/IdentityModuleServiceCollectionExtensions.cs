@@ -64,7 +64,9 @@ public static class IdentityModuleServiceCollectionExtensions
             })
             .AddRoles<ApplicationRole>()
             .AddEntityFrameworkStores<IdentityDbContext>()
-            .AddDefaultTokenProviders();
+            .AddDefaultTokenProviders()
+            .AddTokenProvider<PasswordResetTokenProvider<ApplicationUser>>(
+                PasswordResetTokenProvider<ApplicationUser>.ProviderName);
 
         var jwtSection = configuration.GetSection(JwtOptions.SectionName);
 

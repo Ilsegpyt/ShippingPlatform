@@ -33,4 +33,10 @@ public interface ITokenService
     /// Revokes a refresh token.
     /// </summary>
     Task RevokeAsync(string refreshToken, CancellationToken ct = default);
+
+    /// <summary>
+    /// Revokes every active refresh token of the user (signs out all devices).
+    /// Caller saves via the unit of work.
+    /// </summary>
+    Task RevokeAllForUserAsync(Guid userId, CancellationToken ct = default);
 }

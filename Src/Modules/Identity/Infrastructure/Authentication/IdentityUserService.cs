@@ -256,7 +256,11 @@ public sealed class IdentityUserService : IIdentityUserService, IActivationServi
         if (user is null || !user.IsActive)
             return null;
 
-        var token = await _userManager.GeneratePasswordResetTokenAsync(user);
+        // Short-lived (15 min) token, separate from the 24h activation token.
+        var token = await _userManager.GenerateUserTokenAsync(
+            user,
+            PasswordResetTokenProvider<ApplicationUser>.ProviderName,
+            PasswordResetTokenProvider<ApplicationUser>.Purpose);
 
         return (
             user.Id,
@@ -280,9 +284,27 @@ public sealed class IdentityUserService : IIdentityUserService, IActivationServi
                 "Identity user not found.");
         }
 
+        var isValid = await _userManager.VerifyUserTokenAsync(
+            user,
+            PasswordResetTokenProvider<ApplicationUser>.ProviderName,
+            PasswordResetTokenProvider<ApplicationUser>.Purpose,
+            resetToken);
+
+        if (!isValid)
+        {
+            return new IdentityUserOperationResult(
+                false,
+                "Invalid token.");
+        }
+
+        // Token verified: apply the new password through Identity's standard reset path
+        // (validates the password policy and rotates the security stamp, which makes the
+        // forgot-password token single-use).
+        var internalToken = await _userManager.GeneratePasswordResetTokenAsync(user);
+
         var result = await _userManager.ResetPasswordAsync(
             user,
-            resetToken,
+            internalToken,
             newPassword);
 
         if (!result.Succeeded)

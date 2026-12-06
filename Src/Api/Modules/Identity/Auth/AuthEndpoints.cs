@@ -84,7 +84,8 @@ public static class AuthEndpoints
                 return result.IsSuccess
                     ? Results.Ok()
                     : Results.BadRequest(result.Error);
-            });
+            })
+            .RequireRateLimiting("ForgotPasswordPolicy");
 
         // Refresh Token
         auth.MapPost(

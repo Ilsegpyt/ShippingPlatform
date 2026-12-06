@@ -142,6 +142,22 @@ public sealed class TokenService : ITokenService
         existing?.Revoke();
     }
 
+    public async Task RevokeAllForUserAsync(Guid userId, CancellationToken ct = default)
+    {
+        var now = DateTime.UtcNow;
+
+        var activeTokens = await _db.RefreshTokens
+            .Where(x => x.UserId == userId
+                     && x.RevokedAtUtc == null
+                     && x.ExpiresAtUtc > now)
+            .ToListAsync(ct);
+
+        foreach (var token in activeTokens)
+        {
+            token.Revoke();
+        }
+    }
+
     private (string token, DateTime expiresAtUtc) CreateAccessToken(Guid userId, IReadOnlyDictionary<string, string> claims)
     {
         var expiresAtUtc = DateTime.UtcNow.AddMinutes(_options.AccessTokenMinutes);
