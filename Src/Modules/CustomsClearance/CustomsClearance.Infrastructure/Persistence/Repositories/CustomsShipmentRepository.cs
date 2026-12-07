@@ -1,5 +1,6 @@
 using System.Linq.Expressions;
 using CustomsClearance.Application.Abstractions.Repositories;
+using CustomsClearance.Application.CustomsShipments;
 using CustomsClearance.Application.CustomsShipments.GetCustomsFilterOptions;
 using CustomsClearance.Application.CustomsShipments.Inactive;
 using CustomsClearance.Application.CustomsShipments.ReportAccess;
@@ -9,7 +10,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace CustomsClearance.Infrastructure.Persistence.Repositories;
 
-public sealed class CustomsShipmentRepository(CustomsClearanceDbContext dbContext)
+public sealed class CustomsShipmentRepository(CustomsClearanceDbContext dbContext, TimeProvider clock)
     : ICustomsShipmentRepository
 {
     public IQueryable<Guid> ArrivalBatchShipmentIds(DateTime approvedAtOrBeforeUtc) =>
@@ -72,7 +73,8 @@ public sealed class CustomsShipmentRepository(CustomsClearanceDbContext dbContex
         var totalCount = await query.CountAsync(ct);
 
         // Sorted in SQL over all pages, before Skip / Take.
-        query = CustomsShipmentQueryRules.ApplySort(query, reportType, status, sortBy, sortDirection);
+        query = CustomsShipmentQueryRules.ApplySort(
+            query, reportType, status, sortBy, sortDirection, CustomsCairoTime.Today(clock));
 
         var items = await query
             .Include(x => x.OceanImportDetails)

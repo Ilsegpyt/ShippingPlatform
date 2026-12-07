@@ -150,11 +150,26 @@ public sealed class CustomsFinanceRepository(CustomsClearanceDbContext dbContext
 
         var ordered = tab switch
         {
+            // Request list by priority: came back from Excluded (due or restored), or Arrival left without a decision
+            // past its day, then the new requests; oldest ATA / ETA first in each group.
+            CustomsFinanceTab.Request when kind == CustomsFinanceKind.Release => query
+                .OrderBy(x => x.Finance != null &&
+                              (x.Finance.Status == CustomsFinanceStatus.Pending || x.Finance.Status == CustomsFinanceStatus.Deferred) ? 0 : 1)
+                .ThenBy(x => x.AtaDate)
+                .ThenBy(x => x.Shipment.ShipmentNumber),
+            CustomsFinanceTab.Request => query
+                .OrderBy(x => x.EtaDate <= today ||
+                              (x.Finance != null &&
+                               (x.Finance.Status == CustomsFinanceStatus.Pending || x.Finance.Status == CustomsFinanceStatus.Deferred)) ? 0 : 1)
+                .ThenBy(x => x.EtaDate)
+                .ThenBy(x => x.Shipment.ShipmentNumber),
             CustomsFinanceTab.Approved => query
                 .OrderByDescending(x => x.Finance!.ApprovedAtUtc)
                 .ThenBy(x => x.EtaDate),
+            // Excluded from Approved Requests first: the Finance Request owner has to see them.
             CustomsFinanceTab.Excluded => query
-                .OrderByDescending(x => x.Finance!.UpdatedAtUtc)
+                .OrderBy(x => x.Finance!.ReturnedAtUtc != null ? 0 : 1)
+                .ThenByDescending(x => x.Finance!.UpdatedAtUtc)
                 .ThenBy(x => x.EtaDate),
             _ when kind == CustomsFinanceKind.Release => query
                 .OrderBy(x => x.AtaDate)
@@ -185,6 +200,8 @@ public sealed class CustomsFinanceRepository(CustomsClearanceDbContext dbContext
                 Note = x.Finance == null ? null : x.Finance.Note,
                 ApprovedAtUtc = x.Finance == null ? null : x.Finance.ApprovedAtUtc,
                 ApprovedByName = x.Finance == null ? null : x.Finance.ApprovedByName,
+                ReturnedAtUtc = x.Finance == null ? null : x.Finance.ReturnedAtUtc,
+                ReturnedByName = x.Finance == null ? null : x.Finance.ReturnedByName,
                 UpdatedAtUtc = x.Finance == null ? (DateTime?)null : x.Finance.UpdatedAtUtc,
                 UpdatedByName = x.Finance == null ? null : x.Finance.UpdatedByName,
             })
@@ -240,6 +257,8 @@ public sealed class CustomsFinanceRepository(CustomsClearanceDbContext dbContext
                     x.Note,
                     x.ApprovedAtUtc,
                     x.ApprovedByName,
+                    x.ReturnedAtUtc,
+                    x.ReturnedByName,
                     x.UpdatedAtUtc,
                     x.UpdatedByName,
                     SumOrNull(financeItems.Select(i => i.Egp)),
@@ -291,6 +310,13 @@ public sealed class CustomsFinanceRepository(CustomsClearanceDbContext dbContext
         CancellationToken ct = default) =>
         ForTab(kind, tab, today).CountAsync(ct);
 
+    public Task<int> CountReturnedAsync(
+        CustomsFinanceKind kind,
+        CustomsFinanceTab tab,
+        DateOnly today,
+        CancellationToken ct = default) =>
+        ForTab(kind, tab, today).CountAsync(x => x.Finance != null && x.Finance.ReturnedAtUtc != null, ct);
+
     // Open Ocean Import shipments (inactive ones are hidden by the global query filter) with their finance row of this kind, if any.
     private IQueryable<Source> ForTab(CustomsFinanceKind kind, CustomsFinanceTab tab, DateOnly today)
     {
@@ -328,18 +354,24 @@ public sealed class CustomsFinanceRepository(CustomsClearanceDbContext dbContext
         if (kind == CustomsFinanceKind.Release)
         {
             // 15-day window starting on ATA (inclusive): AtaDate <= today <= AtaDate + 15.
-            // Qualifies by a release stage, or (Blue / Green track) from the day after ATA without any stage.
+            // Qualifies by a release stage, or without any stage: Blue / Green track from the day after ATA,
+            // Yellow track once 48 hours (2 Cairo days) have passed since ATA.
+            // Requests confirmed into History (Disbursed, Screen 3 -> 4) leave the Forecast.
             var windowStart = today.AddDays(-CustomsFinanceWindow.ForecastDays);
             var yesterday = today.AddDays(-1);
+            var twoDaysAgo = today.AddDays(-2);
             const string blue = OceanImportTrack.Blue;
             const string green = OceanImportTrack.Green;
+            const string yellow = OceanImportTrack.Yellow;
 
             return tab switch
             {
                 CustomsFinanceTab.Forecast => query.Where(x =>
+                    (x.Finance == null || x.Finance.Status != CustomsFinanceStatus.Disbursed) &&
                     x.AtaDate != null && x.AtaDate >= windowStart &&
                     ((x.AtaDate <= today && x.CurrentStage != null && ReleaseStages.Contains(x.CurrentStage.Trim())) ||
-                     (x.AtaDate <= yesterday && (x.Track == blue || x.Track == green)))),
+                     (x.AtaDate <= yesterday && (x.Track == blue || x.Track == green)) ||
+                     (x.AtaDate <= twoDaysAgo && x.Track == yellow))),
                 CustomsFinanceTab.Request => query.Where(x =>
                     ((x.Finance == null || x.Finance.Status == CustomsFinanceStatus.Draft) &&
                      x.CurrentStage != null && RequestStages.Contains(x.CurrentStage.Trim())) ||
@@ -351,13 +383,19 @@ public sealed class CustomsFinanceRepository(CustomsClearanceDbContext dbContext
 
         var tomorrow = today.AddDays(1);
         var forecastEnd = today.AddDays(CustomsFinanceWindow.ForecastDays);
+        var overdueFrom = CustomsFinanceWindow.ArrivalOverdueFrom;
 
         return tab switch
         {
-            CustomsFinanceTab.Forecast => query.Where(x => x.EtaDate >= today && x.EtaDate <= forecastEnd),
+            // Requests confirmed into History (Disbursed, Screen 3 -> 4) leave the Forecast; Approved ones (Screen 2) stay.
+            CustomsFinanceTab.Forecast => query.Where(x =>
+                (x.Finance == null || x.Finance.Status != CustomsFinanceStatus.Disbursed) &&
+                x.EtaDate >= today && x.EtaDate <= forecastEnd),
             CustomsFinanceTab.Request => query.Where(x =>
-                // Draft (amounts saved from Forecast) counts as "no decision yet": it joins the list only when ETA is tomorrow.
-                ((x.Finance == null || x.Finance.Status == CustomsFinanceStatus.Draft) && x.EtaDate == tomorrow) ||
+                // Draft (amounts saved from Forecast) counts as "no decision yet": it joins the list when ETA is tomorrow
+                // and stays (overdue) until it is approved or excluded.
+                ((x.Finance == null || x.Finance.Status == CustomsFinanceStatus.Draft) &&
+                 (x.EtaDate == tomorrow || (x.EtaDate <= today && x.EtaDate >= overdueFrom))) ||
                 (x.Finance != null && x.Finance.Status == CustomsFinanceStatus.Pending) ||
                 (x.Finance != null && x.Finance.Status == CustomsFinanceStatus.Deferred && x.Finance.DeferredUntilDate <= today)),
             _ => query.Where(_ => false),
@@ -375,11 +413,19 @@ public sealed class CustomsFinanceRepository(CustomsClearanceDbContext dbContext
     public async Task<(IReadOnlyList<CustomsFinanceApprovalBatch> Items, int TotalCount)> GetHistoryPagedAsync(
         CustomsFinanceKind kind,
         string? search,
+        DateTime? approvedFromUtc,
+        DateTime? approvedToUtcExclusive,
         int pageNumber,
         int pageSize,
         CancellationToken ct = default)
     {
         var query = dbContext.CustomsFinanceApprovalBatches.AsNoTracking().Where(b => b.Kind == kind);
+
+        // Approval date range (Cairo days, converted to a UTC [from, to) range by the handler).
+        if (approvedFromUtc is { } fromUtc)
+            query = query.Where(b => b.ApprovedAtUtc >= fromUtc);
+        if (approvedToUtcExclusive is { } toUtc)
+            query = query.Where(b => b.ApprovedAtUtc < toUtc);
 
         if (!string.IsNullOrWhiteSpace(search))
         {

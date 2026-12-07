@@ -8,12 +8,13 @@ namespace CustomsClearance.Application.CustomsShipments.Finance;
 // Each shipment has up to two independent finance requests: Arrival and Release (unique on ShipmentId + Kind).
 //
 // Arrival (DTHC):
-//   Forecast : Today <= EtaDate <= Today + 15
-//   Request  : (no decision and EtaDate = Today + 1) or Pending (restored) or Deferred with DeferredUntilDate <= Today
+//   Forecast : Today <= EtaDate <= Today + 15, excluding Disbursed (confirmed into History)
+//   Request  : (no decision and ArrivalOverdueFrom <= EtaDate <= Today + 1, or EtaDate = Today + 1) or Pending (restored) or Deferred with DeferredUntilDate <= Today
 //   Approved : Approved
 //   Excluded : Deferred with DeferredUntilDate > Today
 // Release:
-//   Forecast : AtaDate <= Today <= AtaDate + 15 and CurrentStage is one of CustomsReleaseStage.Qualifying
+//   Forecast : AtaDate <= Today <= AtaDate + 15 and (CurrentStage is one of CustomsReleaseStage.Qualifying,
+//              or Blue / Green track from ATA + 1, or Yellow track from ATA + 2 = 48h), excluding Disbursed
 //   Request  : (no decision and CurrentStage in CustomsReleaseStage.Request: PricingCompleted / AwaitingClientConfirmation / DutiesPaid) or Pending or Deferred with DeferredUntilDate <= Today
 //   Approved / Excluded : as Arrival
 // Disbursed requests have left Approved Requests into an approval batch (History).
@@ -34,6 +35,10 @@ public enum CustomsFinanceExcludeMode
 public static class CustomsFinanceWindow
 {
     public const int ForecastDays = 15;
+
+    // Arrival requests without a decision stay on the request list after their day, starting with this ETA
+    // (the go-live date of the rule, so older open shipments do not all show up at once).
+    public static readonly DateOnly ArrivalOverdueFrom = new(2026, 12, 7);
 }
 
 public static class CustomsFinanceItem
@@ -72,6 +77,8 @@ public sealed record CustomsFinanceRow(
     string? Note,
     DateTime? ApprovedAtUtc,
     string? ApprovedByName,
+    DateTime? ReturnedAtUtc,
+    string? ReturnedByName,
     DateTime? UpdatedAtUtc,
     string? UpdatedByName,
     decimal? Egp,
@@ -101,6 +108,7 @@ public sealed record CustomsFinanceList(
     CustomsFinanceTotals Totals,
     IReadOnlyList<string> ActiveExtraCurrencies);
 
+// Returned*: rows of that list that were excluded from Approved Requests (alert badges).
 public sealed record CustomsFinanceCounts(
     DateOnly Today,
     CustomsFinanceKind Kind,
@@ -108,7 +116,9 @@ public sealed record CustomsFinanceCounts(
     int Request,
     int Approved,
     int Excluded,
-    int History);
+    int History,
+    int ReturnedRequest,
+    int ReturnedExcluded);
 
 public sealed record CustomsFinanceExtraAmountInput(string CurrencyCode, decimal Amount);
 

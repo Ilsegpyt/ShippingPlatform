@@ -46,12 +46,17 @@ public interface ICustomsFinanceRepository
 
     Task<int> CountAsync(CustomsFinanceKind kind, CustomsFinanceTab tab, DateOnly today, CancellationToken ct = default);
 
+    // Rows of the tab that were excluded from Approved Requests and not approved or re-deferred since.
+    Task<int> CountReturnedAsync(CustomsFinanceKind kind, CustomsFinanceTab tab, DateOnly today, CancellationToken ct = default);
+
     // Reference numbers already used with this prefix (e.g. "ARR-20261130-").
     Task<IReadOnlyList<string>> GetBatchReferencesAsync(string prefix, CancellationToken ct = default);
 
     Task<(IReadOnlyList<CustomsFinanceApprovalBatch> Items, int TotalCount)> GetHistoryPagedAsync(
         CustomsFinanceKind kind,
         string? search,
+        DateTime? approvedFromUtc,
+        DateTime? approvedToUtcExclusive,
         int pageNumber,
         int pageSize,
         CancellationToken ct = default);

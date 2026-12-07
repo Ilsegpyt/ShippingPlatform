@@ -41,16 +41,19 @@ public static class CustomsFinanceEndpoints
                     : Results.BadRequest(result.Error);
             }).RequirePermission(PermissionCatalog.CustomsFinanceView);
 
-        // History (approval batches), newest first; search by reference #, shipment #, MB/L or approver.
+        // History (approval batches), newest first; search by reference #, shipment #, MB/L or approver;
+        // optional fromDate / toDate (yyyy-MM-dd, Cairo days, inclusive) filter on the approval date.
         app.MapGet(
             "/api/customs-clearance/finance/history",
             async (
                 [AsParameters] PaginationRequest pagination,
                 ISender sender,
                 CancellationToken ct,
-                CustomsFinanceKind kind = CustomsFinanceKind.Arrival) =>
+                CustomsFinanceKind kind = CustomsFinanceKind.Arrival,
+                DateOnly? fromDate = null,
+                DateOnly? toDate = null) =>
             {
-                var result = await sender.Send(new GetCustomsFinanceHistoryQuery(kind, pagination), ct);
+                var result = await sender.Send(new GetCustomsFinanceHistoryQuery(kind, pagination, fromDate, toDate), ct);
 
                 return result.IsSuccess
                     ? Results.Ok(result.Value)

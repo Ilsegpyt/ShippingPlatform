@@ -203,19 +203,22 @@ internal static class CustomsShipmentQueryRules
 
     /* ---------- sorting ---------- */
 
-    // sortBy empty or unknown: the default order (Open Ocean Import = nearest ETA first, others = newest first).
-    // Blank values always go last; ties keep the newest shipment first.
+    // sortBy empty or unknown: the default order (Open Ocean Import = ETA closest to today first, others = newest first).
+    // Open Ocean Import sorted by ETA ascending uses the same closest-to-today order.
+    // Blank values always go last; ties keep the newest shipment first. today = Cairo date (from the injected clock).
     public static IQueryable<CustomsShipment> ApplySort(
         IQueryable<CustomsShipment> query,
         ReportType reportType,
         CustomsShipmentStatus status,
         string? sortBy,
-        string? sortDirection)
+        string? sortDirection,
+        DateOnly today)
     {
         var asc = !string.Equals(sortDirection, "desc", StringComparison.OrdinalIgnoreCase);
         var export = reportType == ReportType.OceanExport;
+        var key = (sortBy ?? "").Trim().ToLowerInvariant();
 
-        IOrderedQueryable<CustomsShipment>? ordered = (sortBy ?? "").Trim().ToLowerInvariant() switch
+        IOrderedQueryable<CustomsShipment>? ordered = key switch
         {
             "shipmentnumber" => Sort(query, x => x.ShipmentNumber, asc),
             "certificatenumber" => Sort(query, x => x.CertificateNumber, asc),
@@ -274,15 +277,27 @@ internal static class CustomsShipmentQueryRules
             _ => null, // clientId (names live in another module) and unknown keys use the default order
         };
 
+        var openOceanImport = reportType == ReportType.OceanImport && status == CustomsShipmentStatus.Open;
+
+        // Open Ocean Import, ETA ascending (the screen's default) or no sort: ETA closest to today first.
+        if (openOceanImport && (ordered is null || (key == "etadate" && asc)))
+            return EtaClosestToTodayFirst(query, today).ThenByDescending(x => x.CreatedAtUtc).ThenBy(x => x.Id);
+
         if (ordered is null)
-        {
-            // Open Ocean Import: nearest ETA first, so shipments needing action stay on top.
-            return reportType == ReportType.OceanImport && status == CustomsShipmentStatus.Open
-                ? query.OrderBy(x => x.OceanImportDetails!.EtaDate).ThenByDescending(x => x.CreatedAtUtc).ThenBy(x => x.Id)
-                : query.OrderByDescending(x => x.CreatedAtUtc).ThenBy(x => x.Id);
-        }
+            return query.OrderByDescending(x => x.CreatedAtUtc).ThenBy(x => x.Id);
 
         return ordered.ThenByDescending(x => x.CreatedAtUtc).ThenBy(x => x.Id);
+    }
+
+    // From yesterday (Cairo) onward ascending (yesterday, today, tomorrow, ...),
+    // then the older ETAs, the most recent of those first. Example, today = 6: 5, 6, 7, 8, 9, 4, 3.
+    private static IOrderedQueryable<CustomsShipment> EtaClosestToTodayFirst(IQueryable<CustomsShipment> query, DateOnly today)
+    {
+        var yesterday = today.AddDays(-1);
+        return query
+            .OrderBy(x => x.OceanImportDetails!.EtaDate >= yesterday ? 0 : 1)
+            .ThenBy(x => x.OceanImportDetails!.EtaDate >= yesterday ? (DateOnly?)x.OceanImportDetails.EtaDate : null)
+            .ThenByDescending(x => x.OceanImportDetails!.EtaDate);
     }
 
     // Blank values last in both directions, then the key itself.

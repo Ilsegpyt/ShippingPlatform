@@ -54,6 +54,9 @@ public class CustomsFinanceRequestConfiguration
         builder.Property(x => x.ApprovedByName)
             .HasMaxLength(200);
 
+        builder.Property(x => x.ReturnedByName)
+            .HasMaxLength(200);
+
         builder.Property(x => x.UpdatedAtUtc)
             .IsRequired();
 

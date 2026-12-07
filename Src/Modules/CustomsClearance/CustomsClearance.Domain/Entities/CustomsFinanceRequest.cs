@@ -25,6 +25,11 @@ public class CustomsFinanceRequest
     public DateTime? ApprovedAtUtc { get; set; }
     public string? ApprovedByName { get; set; }
 
+    // Set when the request was excluded from Approved Requests (Screen 3), so the Finance Request owner is alerted.
+    // Kept through Restore / amounts edits; cleared by the next Approve or an exclude from Finance Request. Note = the reason.
+    public DateTime? ReturnedAtUtc { get; set; }
+    public string? ReturnedByName { get; set; }
+
     public DateTime UpdatedAtUtc { get; set; }
     public string UpdatedByName { get; set; } = null!;
 }

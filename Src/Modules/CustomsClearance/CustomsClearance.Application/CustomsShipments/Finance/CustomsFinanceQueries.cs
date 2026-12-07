@@ -70,15 +70,23 @@ public sealed class GetCustomsFinanceCountsQueryHandler(
         var approved = await customsFinanceRepository.CountAsync(kind, CustomsFinanceTab.Approved, today, ct);
         var excluded = await customsFinanceRepository.CountAsync(kind, CustomsFinanceTab.Excluded, today, ct);
         var history = await customsFinanceRepository.CountHistoryAsync(kind, ct);
+        var returnedRequest = await customsFinanceRepository.CountReturnedAsync(kind, CustomsFinanceTab.Request, today, ct);
+        var returnedExcluded = await customsFinanceRepository.CountReturnedAsync(kind, CustomsFinanceTab.Excluded, today, ct);
 
         return Result.Success(
-            new CustomsFinanceCounts(today, kind, forecast, request, approved, excluded, history));
+            new CustomsFinanceCounts(
+                today, kind, forecast, request, approved, excluded, history, returnedRequest, returnedExcluded));
     }
 }
 
 // History (Screen 4): approval batches newest first, with their shipment snapshots.
 // Search matches ReferenceNumber, ApprovedByName, or an item's ShipmentNumber / Mbl.
-public sealed record GetCustomsFinanceHistoryQuery(CustomsFinanceKind Kind, PaginationRequest Pagination)
+// FromDate / ToDate (optional, inclusive Cairo days) filter on the batch approval date.
+public sealed record GetCustomsFinanceHistoryQuery(
+    CustomsFinanceKind Kind,
+    PaginationRequest Pagination,
+    DateOnly? FromDate = null,
+    DateOnly? ToDate = null)
     : IRequest<Result<CustomsFinanceHistoryList>>;
 
 public sealed class GetCustomsFinanceHistoryQueryHandler(
@@ -92,12 +100,20 @@ public sealed class GetCustomsFinanceHistoryQueryHandler(
         if (!Enum.IsDefined(query.Kind))
             return Result.Failure<CustomsFinanceHistoryList>("Unknown finance kind.");
 
+        if (query.FromDate is { } from && query.ToDate is { } to && from > to)
+            return Result.Failure<CustomsFinanceHistoryList>("The From date must be on or before the To date.");
+
+        DateTime? approvedFromUtc = query.FromDate is { } f ? CustomsCairoTime.DayStartUtc(f) : null;
+        DateTime? approvedToUtcExclusive = query.ToDate is { } t ? CustomsCairoTime.DayStartUtc(t.AddDays(1)) : null;
+
         var page = Math.Max(1, query.Pagination.PageNumber);
         var size = Math.Clamp(query.Pagination.PageSize, 1, 100);
 
         var (batches, totalCount) = await customsFinanceRepository.GetHistoryPagedAsync(
             query.Kind,
             query.Pagination.Search,
+            approvedFromUtc,
+            approvedToUtcExclusive,
             page,
             size,
             ct);

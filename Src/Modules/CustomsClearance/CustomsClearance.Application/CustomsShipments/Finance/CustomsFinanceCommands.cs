@@ -17,6 +17,7 @@ namespace CustomsClearance.Application.CustomsShipments.Finance;
 public sealed record ApproveCustomsFinanceCommand(Guid ShipmentId, CustomsFinanceKind Kind, string? Note) : IRequest<Result>;
 
 // Exclude: Defer (back on the request list on DeferredUntilDate). Defer is the only mode.
+// From Approved Requests the request is marked Returned (alert for the Finance Request owner).
 public sealed record ExcludeCustomsFinanceCommand(
     Guid ShipmentId,
     CustomsFinanceKind Kind,
@@ -319,6 +320,8 @@ public sealed class ApproveCustomsFinanceCommandHandler(
         request.Note = CustomsFinanceRules.Clean(cmd.Note);
         request.ApprovedAtUtc = now;
         request.ApprovedByName = userName;
+        request.ReturnedAtUtc = null;
+        request.ReturnedByName = null;
         request.UpdatedAtUtc = now;
         request.UpdatedByName = userName;
 
@@ -347,15 +350,33 @@ public sealed class ExcludeCustomsFinanceCommandHandler(
         if (request.Status == CustomsFinanceStatus.Disbursed)
             return Result.Failure(CustomsFinanceRules.AlreadyDisbursed);
 
+        var note = CustomsFinanceRules.Clean(cmd.Note);
+        var fromApproved = request.Status == CustomsFinanceStatus.Approved;
+
         var now = clock.GetUtcNow().UtcDateTime;
+        var userName = await CustomsFinanceRules.UserNameAsync(currentUser, ct);
+
+        if (fromApproved)
+        {
+            request.ReturnedAtUtc = now;
+            request.ReturnedByName = userName;
+        }
+        else if (request.Status != CustomsFinanceStatus.Deferred || request.DeferredUntilDate <= CustomsCairoTime.Today(clock))
+        {
+            // Deferred from the Finance Request list by its owner: the alert is handled.
+            // (Still excluded = a repeated exclude from a stale screen; the alert stays.)
+            request.ReturnedAtUtc = null;
+            request.ReturnedByName = null;
+        }
 
         request.Status = CustomsFinanceStatus.Deferred;
         request.DeferredUntilDate = cmd.DeferredUntilDate;
         request.ApprovedAtUtc = null;
         request.ApprovedByName = null;
-        request.Note = CustomsFinanceRules.Clean(cmd.Note);
+        // A blank reason keeps the stored one only on a repeated exclude; the approval note is never shown as the reason.
+        request.Note = note ?? (!fromApproved && request.ReturnedAtUtc is not null ? request.Note : null);
         request.UpdatedAtUtc = now;
-        request.UpdatedByName = await CustomsFinanceRules.UserNameAsync(currentUser, ct);
+        request.UpdatedByName = userName;
 
         await customsClearanceUnitOfWork.SaveChangesAsync(ct);
 
@@ -382,7 +403,8 @@ public sealed class RestoreCustomsFinanceCommandHandler(
 
         request.Status = CustomsFinanceStatus.Pending;
         request.DeferredUntilDate = null;
-        request.Note = null;
+        if (request.ReturnedAtUtc is null)
+            request.Note = null; // excluded from Approved Requests: the reason stays with the alert
         request.UpdatedAtUtc = clock.GetUtcNow().UtcDateTime;
         request.UpdatedByName = await CustomsFinanceRules.UserNameAsync(currentUser, ct);
 

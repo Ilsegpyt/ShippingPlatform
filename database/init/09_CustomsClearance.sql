@@ -1784,3 +1784,38 @@ END;
 COMMIT;
 GO
 
+
+
+/* ===========================================================================
+   Added by update-db-scripts.ps1: 2026-12-07 09:40:38
+   =========================================================================== */
+
+BEGIN TRANSACTION;
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261207073801_AddCustomsFinanceReturned'
+)
+BEGIN
+    ALTER TABLE [customs].[CustomsFinanceRequests] ADD [ReturnedAtUtc] datetime2 NULL;
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261207073801_AddCustomsFinanceReturned'
+)
+BEGIN
+    ALTER TABLE [customs].[CustomsFinanceRequests] ADD [ReturnedByName] nvarchar(200) NULL;
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261207073801_AddCustomsFinanceReturned'
+)
+BEGIN
+    INSERT INTO [__EFMigrationsHistory] ([MigrationId], [ProductVersion])
+    VALUES (N'20261207073801_AddCustomsFinanceReturned', N'10.0.12');
+END;
+
+COMMIT;
+GO
+
