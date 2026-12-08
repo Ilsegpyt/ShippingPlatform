@@ -4,9 +4,10 @@ using CustomsClearance.Domain.Enums;
 namespace CustomsClearance.Application.CustomsShipments.Houses;
 
 // Shipment type, houses and storage free time of an Ocean Import shipment loaded with its houses.
-// Shipments created before types existed have no type; their single house is the shipment's own fields, so none are listed.
+// Shipments created before types existed have no type; their single house is FirstHouse only, so none are listed.
 public sealed record OceanImportBreakdownDto(
     OceanImportShipmentType? ShipmentType,
+    OceanImportHouseDto FirstHouse,
     IReadOnlyList<OceanImportHouseDto> Houses,
     int? StorageFreeTime)
 {
@@ -15,17 +16,18 @@ public sealed record OceanImportBreakdownDto(
         if (shipment.OceanImportDetails is not { } details)
             return null;
 
+        var houses = shipment.Houses
+            .OrderBy(h => h.Ordinal)
+            .Select(h => new OceanImportHouseDto(
+                h.Id, h.Ordinal, h.ClientId, h.Factory?.Name, h.AcidNumber, h.CertificateNumber, h.Track,
+                h.CustomsDeclarations, h.Hbl, h.Commodity, h.MissingDocs, h.InspectionDate, h.CurrentStage,
+                h.LatestUpdate))
+            .ToList();
+
         return new OceanImportBreakdownDto(
             details.ShipmentType,
-            details.ShipmentType is null
-                ? []
-                : shipment.Houses
-                    .OrderBy(h => h.Ordinal)
-                    .Select(h => new OceanImportHouseDto(
-                        h.Id, h.Ordinal, h.ClientId, h.Factory?.Name, h.AcidNumber, h.CertificateNumber, h.Track,
-                        h.CustomsDeclarations, h.Hbl, h.Commodity, h.MissingDocs, h.InspectionDate, h.CurrentStage,
-                        h.LatestUpdate))
-                    .ToList(),
+            houses[0],
+            details.ShipmentType is null ? [] : houses,
             details.StorageFreeTime);
     }
 }

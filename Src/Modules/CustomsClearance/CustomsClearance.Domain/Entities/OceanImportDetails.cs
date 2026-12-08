@@ -2,6 +2,7 @@ using CustomsClearance.Domain.Enums;
 
 namespace CustomsClearance.Domain.Entities;
 
+// What belongs to the whole shipment. ACID, HB/L, track, stage... are per house: see OceanImportHouse.
 public class OceanImportDetails
 {
     public Guid ShipmentId { get; set; }
@@ -13,17 +14,12 @@ public class OceanImportDetails
 
     public CustomsClearanceType ClearanceType { get; set; }
 
-    public string? AcidNumber { get; set; }
     public string Mbl { get; set; } = null!;
-    public string? Hbl { get; set; }
-
-    public string? CustomsDeclarations { get; set; }
 
     public int? NumberOfContainers { get; set; } // Entered in the table, not the create form
     public string? ContainerType { get; set; } // Merged type; null when split
 
     public string? ShippingLine { get; set; }
-    public string? Commodity { get; set; }
     public string? Pod { get; set; }
     public string? Terminal { get; set; }
 
@@ -35,13 +31,6 @@ public class OceanImportDetails
 
     public DateOnly? DoDate { get; set; }
 
-    public string? MissingDocs { get; set; }
-
-    public string? Track { get; set; } // OceanImportTrack value; set from the table only
-
-    public DateOnly? InspectionDate { get; set; }
-
-    public string? CurrentStage { get; set; }
     public int? StorageFreeTime { get; set; } // Days
 
     // FCL Customs Suggestions: Pending once the inspection-report stage is reached, then decided from the FCL tab.

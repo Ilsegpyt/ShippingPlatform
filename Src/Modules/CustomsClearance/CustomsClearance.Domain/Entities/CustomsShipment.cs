@@ -81,8 +81,8 @@ public class CustomsShipment
         DeletedByUserId = userId;
         DeletedByName = string.IsNullOrWhiteSpace(userName) ? "User" : userName.Trim();
 
-        // Keep the details' IsDeleted in step: their filtered unique indexes (Mbl, Hbl, AcidNumber,
-        // BookingNumber, CommercialInvoiceNumber) must not block reuse by a new shipment.
+        // Keep the details' IsDeleted in step: their filtered unique indexes (Mbl, BookingNumber,
+        // CommercialInvoiceNumber, the houses' Hbl and AcidNumber) must not block reuse by a new shipment.
         if (OceanImportDetails is not null) OceanImportDetails.IsDeleted = true;
         if (OceanExportDetails is not null) OceanExportDetails.IsDeleted = true;
         if (DomesticImportDetails is not null) DomesticImportDetails.IsDeleted = true;
@@ -99,23 +99,14 @@ public class CustomsShipment
     [JsonIgnore]
     public List<OceanImportHouse> Houses { get; set; } = new();
 
-    // Keeps the older single-house columns equal to the first house until nothing reads them any more.
+    // Client, certificate and latest update are columns every report type uses; on Ocean Import they follow the first house.
     public void CopyFirstHouseToShipment()
     {
         var house = Houses.Single(x => x.IsFirst);
-        var details = OceanImportDetails!;
 
         ClientId = house.ClientId;
         CertificateNumber = house.CertificateNumber;
         LatestUpdate = house.LatestUpdate;
-        details.AcidNumber = house.AcidNumber;
-        details.Track = house.Track;
-        details.CustomsDeclarations = house.CustomsDeclarations;
-        details.Hbl = house.Hbl;
-        details.Commodity = house.Commodity;
-        details.MissingDocs = house.MissingDocs;
-        details.InspectionDate = house.InspectionDate;
-        details.CurrentStage = house.CurrentStage;
     }
     public List<CustomsUpdateLog> UpdateLogs { get; set; } = new();
 }

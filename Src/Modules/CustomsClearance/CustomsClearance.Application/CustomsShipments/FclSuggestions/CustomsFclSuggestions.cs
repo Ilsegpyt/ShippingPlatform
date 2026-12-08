@@ -74,7 +74,7 @@ internal static class CustomsFclSuggestionMapping
             d.EtaDate,
             d.AtaDate,
             d.DateOfFreeTimeEnd,
-            d.InspectionDate,
+            houses.Single(h => h.IsFirst).InspectionDate,
             d.FclSuggestedAtUtc,
             d.ShipmentType,
             houses

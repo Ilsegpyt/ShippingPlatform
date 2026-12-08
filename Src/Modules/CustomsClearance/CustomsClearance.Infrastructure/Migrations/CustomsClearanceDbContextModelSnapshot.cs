@@ -669,10 +669,6 @@ namespace CustomsClearance.Infrastructure.Migrations
                     b.Property<Guid>("ShipmentId")
                         .HasColumnType("uniqueidentifier");
 
-                    b.Property<string>("AcidNumber")
-                        .HasMaxLength(19)
-                        .HasColumnType("nvarchar(19)");
-
                     b.Property<DateOnly?>("AtaDate")
                         .HasColumnType("date");
 
@@ -681,21 +677,9 @@ namespace CustomsClearance.Infrastructure.Migrations
                         .HasMaxLength(40)
                         .HasColumnType("nvarchar(40)");
 
-                    b.Property<string>("Commodity")
-                        .HasMaxLength(500)
-                        .HasColumnType("nvarchar(500)");
-
                     b.Property<string>("ContainerType")
                         .HasMaxLength(30)
                         .HasColumnType("nvarchar(30)");
-
-                    b.Property<string>("CurrentStage")
-                        .HasMaxLength(200)
-                        .HasColumnType("nvarchar(200)");
-
-                    b.Property<string>("CustomsDeclarations")
-                        .HasMaxLength(500)
-                        .HasColumnType("nvarchar(500)");
 
                     b.Property<DateOnly?>("DateOfFreeTimeEnd")
                         .HasColumnType("date");
@@ -729,13 +713,6 @@ namespace CustomsClearance.Infrastructure.Migrations
                     b.Property<int?>("FreeTime")
                         .HasColumnType("int");
 
-                    b.Property<string>("Hbl")
-                        .HasMaxLength(120)
-                        .HasColumnType("nvarchar(120)");
-
-                    b.Property<DateOnly?>("InspectionDate")
-                        .HasColumnType("date");
-
                     b.Property<bool>("IsDeleted")
                         .HasColumnType("bit");
 
@@ -743,10 +720,6 @@ namespace CustomsClearance.Infrastructure.Migrations
                         .IsRequired()
                         .HasMaxLength(120)
                         .HasColumnType("nvarchar(120)");
-
-                    b.Property<string>("MissingDocs")
-                        .HasMaxLength(2000)
-                        .HasColumnType("nvarchar(2000)");
 
                     b.Property<int?>("NumberOfContainers")
                         .HasColumnType("int");
@@ -770,24 +743,10 @@ namespace CustomsClearance.Infrastructure.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("nvarchar(200)");
 
-                    b.Property<string>("Track")
-                        .HasMaxLength(30)
-                        .HasColumnType("nvarchar(30)");
-
                     b.HasKey("ShipmentId");
-
-                    b.HasIndex("AcidNumber")
-                        .IsUnique()
-                        .HasDatabaseName("UX_OceanImportDetails_AcidNumber")
-                        .HasFilter("[IsDeleted] = 0 AND [AcidNumber] IS NOT NULL AND [AcidNumber] <> ''");
 
                     b.HasIndex("FclSuggestionStatus")
                         .HasDatabaseName("IX_OceanImportDetails_FclSuggestionStatus");
-
-                    b.HasIndex("Hbl")
-                        .IsUnique()
-                        .HasDatabaseName("UX_OceanImportDetails_Hbl")
-                        .HasFilter("[IsDeleted] = 0 AND [Hbl] IS NOT NULL AND [Hbl] <> ''");
 
                     b.HasIndex("Mbl")
                         .IsUnique()
@@ -796,8 +755,6 @@ namespace CustomsClearance.Infrastructure.Migrations
 
                     b.ToTable("OceanImportDetails", "customs", t =>
                         {
-                            t.HasCheckConstraint("CK_OceanImportDetails_AcidNumber", "[AcidNumber] IS NULL OR (LEN([AcidNumber]) = 19 AND [AcidNumber] NOT LIKE '%[^0-9]%')");
-
                             t.HasCheckConstraint("CK_OceanImportDetails_ClearanceType", "[ClearanceType] IN ('Final', 'Transit', 'Drawback', 'Temporary', 'Personal', 'Exemptions', 'CustomsSuspense', 'RepairAndReturn', 'DisplayAndReturn')");
 
                             t.HasCheckConstraint("CK_OceanImportDetails_ContainerType", "[ContainerType] IS NULL OR [ContainerType] IN ('DryStandard20', 'DryStandard40', 'DryHigh40', 'DryHigh45', 'ReeferStandard20', 'ReeferHigh40', 'OpenTop20', 'OpenTop40', 'OpenTopHigh40', 'FlatStandard40', 'FlatHigh40', 'Flat20', 'Tank20', 'Tank40', '20', '40', '40 HC', '45 HC')");
@@ -811,8 +768,6 @@ namespace CustomsClearance.Infrastructure.Migrations
                             t.HasCheckConstraint("CK_OceanImportDetails_ShipmentType", "[ShipmentType] IS NULL OR [ShipmentType] IN ('BackToBack', 'Direct', 'Consolidation', 'Lcl')");
 
                             t.HasCheckConstraint("CK_OceanImportDetails_StorageFreeTime", "[StorageFreeTime] IS NULL OR [StorageFreeTime] >= 0");
-
-                            t.HasCheckConstraint("CK_OceanImportDetails_Track", "[Track] IS NULL OR [Track] IN ('Blue', 'Yellow', 'Green', 'Red', 'GreenImports')");
                         });
                 });
 

@@ -400,7 +400,7 @@ public sealed class CustomsFinanceRepository(CustomsClearanceDbContext dbContext
                   AtaDate = s.OceanImportDetails.AtaDate,
                   Mbl = s.OceanImportDetails.Mbl,
                   ShippingLine = s.OceanImportDetails.ShippingLine,
-                  CurrentStage = s.OceanImportDetails.CurrentStage,
+                  CurrentStage = s.Houses.Where(h => h.Ordinal == 1).Select(h => h.CurrentStage).FirstOrDefault(),
                   Finance = f,
               };
     }

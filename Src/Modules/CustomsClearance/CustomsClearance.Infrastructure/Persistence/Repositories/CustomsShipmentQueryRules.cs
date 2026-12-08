@@ -257,7 +257,7 @@ internal static class CustomsShipmentQueryRules
                 : Sort(query, x => x.OceanImportDetails!.NumberOfContainers, asc),
             "missingdocs" => reportType == ReportType.Domestic
                 ? Sort(query, x => x.DomesticImportDetails!.MissingDocs, asc)
-                : Sort(query, x => x.OceanImportDetails!.MissingDocs, asc),
+                : Sort(query, x => x.Houses.Where(h => h.Ordinal == 1).Select(h => h.MissingDocs).FirstOrDefault(), asc),
             "commercialinvoicenumber" => reportType == ReportType.Domestic
                 ? Sort(query, x => x.DomesticImportDetails!.CommercialInvoiceNumber, asc)
                 : Sort(query, x => x.OceanExportDetails!.CommercialInvoiceNumber, asc),
@@ -266,21 +266,21 @@ internal static class CustomsShipmentQueryRules
             "factory" => Sort(
                 query, x => x.Houses.OrderBy(h => h.Ordinal).Select(h => h.Factory!.Name).FirstOrDefault(), asc),
             "storagefreetime" => Sort(query, x => x.OceanImportDetails!.StorageFreeTime, asc),
-            "track" => Sort(query, x => x.OceanImportDetails!.Track, asc),
-            "customsdeclarations" => Sort(query, x => x.OceanImportDetails!.CustomsDeclarations, asc),
-            "acidnumber" => Sort(query, x => x.OceanImportDetails!.AcidNumber, asc),
+            "track" => Sort(query, x => x.Houses.Where(h => h.Ordinal == 1).Select(h => h.Track).FirstOrDefault(), asc),
+            "customsdeclarations" => Sort(query, x => x.Houses.Where(h => h.Ordinal == 1).Select(h => h.CustomsDeclarations).FirstOrDefault(), asc),
+            "acidnumber" => Sort(query, x => x.Houses.Where(h => h.Ordinal == 1).Select(h => h.AcidNumber).FirstOrDefault(), asc),
             "mbl" => Sort(query, x => x.OceanImportDetails!.Mbl, asc),
-            "hbl" => Sort(query, x => x.OceanImportDetails!.Hbl, asc),
+            "hbl" => Sort(query, x => x.Houses.Where(h => h.Ordinal == 1).Select(h => h.Hbl).FirstOrDefault(), asc),
             "shippingline" => Sort(query, x => x.OceanImportDetails!.ShippingLine, asc),
-            "commodity" => Sort(query, x => x.OceanImportDetails!.Commodity, asc),
+            "commodity" => Sort(query, x => x.Houses.Where(h => h.Ordinal == 1).Select(h => h.Commodity).FirstOrDefault(), asc),
             "terminal" => Sort(query, x => x.OceanImportDetails!.Terminal, asc),
-            "currentstage" => Sort(query, x => x.OceanImportDetails!.CurrentStage, asc),
+            "currentstage" => Sort(query, x => x.Houses.Where(h => h.Ordinal == 1).Select(h => h.CurrentStage).FirstOrDefault(), asc),
             "etadate" => Sort(query, x => (DateOnly?)x.OceanImportDetails!.EtaDate, asc),
             "atadate" => Sort(query, x => x.OceanImportDetails!.AtaDate, asc),
             "freetime" => Sort(query, x => x.OceanImportDetails!.FreeTime, asc),
             "dateoffreetimeend" => Sort(query, x => x.OceanImportDetails!.DateOfFreeTimeEnd, asc),
             "dodate" => Sort(query, x => x.OceanImportDetails!.DoDate, asc),
-            "inspectiondate" => Sort(query, x => x.OceanImportDetails!.InspectionDate, asc),
+            "inspectiondate" => Sort(query, x => x.Houses.Where(h => h.Ordinal == 1).Select(h => h.InspectionDate).FirstOrDefault(), asc),
 
             "customsarea" => Sort(query, x => x.OceanExportDetails!.CustomsArea, asc),
             "pol" => Sort(query, x => x.OceanExportDetails!.Pol, asc),

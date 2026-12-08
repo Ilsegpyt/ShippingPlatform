@@ -30,7 +30,6 @@ public class OceanImportHouseConfiguration
             .HasDefaultValue(false)
             .IsRequired();
 
-        // Same lengths as the OceanImportDetails / CustomsShipments columns they come from.
         builder.Property(x => x.AcidNumber)
             .HasMaxLength(19);
 
