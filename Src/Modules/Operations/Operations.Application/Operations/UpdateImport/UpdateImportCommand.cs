@@ -1,6 +1,7 @@
 
 using BuildingBlocks.Application;
 using MediatR;
+using Operations.Domain.Entities.Fcl;
 using Operations.Domain.Enums;
 
 namespace Operations.Application.Operations.UpdateImport;
@@ -19,7 +20,8 @@ public sealed record UpdateImportCommand(
     DateOnly? RequiredOffloadingDate = null,
     TimeOnly? RequiredOffloadingTime = null,
     Guid? TerminalId = null,
-    bool ClearTerminal = false
+    bool ClearTerminal = false,
+    bool ClearInvoicesReceivedDate = false
 ) : IRequest<Result<bool>>;
 
 public sealed record UpdateImportContainerItem(
@@ -48,5 +50,7 @@ public sealed record UpdateImportContainerItem(
     DateOnly? FreeTimeTill,
     string? CarNumber = null,
     string? DriverName = null,
-    string? DriverMobile = null
+    string? DriverMobile = null,
+    Guid? TruckGroupId = null,
+    IReadOnlyCollection<ClearableContainerField>? ClearFields = null
 );

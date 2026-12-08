@@ -95,6 +95,7 @@ public sealed record OperationContainerDto(
     string? DriverMobileNumber,
     Guid? VehicleId,
     string? VehicleCarNumber,
+    Guid? TruckGroupId,
     IReadOnlyList<ContainerUpdateDto> Updates);
 
 public sealed record ContainerUpdateDto(

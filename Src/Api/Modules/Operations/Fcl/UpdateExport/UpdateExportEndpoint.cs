@@ -2,6 +2,7 @@ using Identity.Domain.ValueObjects;
 using Identity.Infrastructure.Authorization;
 using MediatR;
 using Operations.Application.Operations.UpdateExport;
+using Operations.Domain.Entities.Fcl;
 using Operations.Domain.Enums;
 
 namespace Api.Modules.Operations.Fcl.UpdateExport;
@@ -40,7 +41,9 @@ public static class UpdateExportEndpoint
                         x.MissingDocsReceivedDate,
                         x.CarNumber,
                         x.DriverName,
-                        x.DriverMobile))
+                        x.DriverMobile,
+                        x.TruckGroupId,
+                        x.ClearFields))
                     .ToArray(),
                 request.POLId,
                 request.PODId,
@@ -94,5 +97,7 @@ public sealed record UpdateExportContainerRequest(
     DateOnly? MissingDocsReceivedDate = null,
     string? CarNumber = null,
     string? DriverName = null,
-    string? DriverMobile = null
+    string? DriverMobile = null,
+    Guid? TruckGroupId = null,
+    IReadOnlyCollection<ClearableContainerField>? ClearFields = null
 );

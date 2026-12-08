@@ -513,6 +513,9 @@ namespace Operations.Infrastructure.Migrations
                     b.Property<Guid?>("TransporterId")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<Guid?>("TruckGroupId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<Guid?>("VehicleId")
                         .HasColumnType("uniqueidentifier");
 

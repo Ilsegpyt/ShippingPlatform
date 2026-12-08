@@ -70,6 +70,16 @@ public sealed class UpdateImportCommandHandler(
 
         foreach (var item in command.Containers)
         {
+            if (!operation.Containers.First(x => x.Id == item.ContainerId).AcceptsNumber(item.ContainerNumber))
+                return Result.Failure<bool>(OperationContainer.InvalidNumberMessage);
+
+            if (item.TruckGroupId.HasValue &&
+                operation.Containers.All(x => x.Id != item.TruckGroupId.Value))
+            {
+                return Result.Failure<bool>(
+                    "Containers can only be merged with a container of the same operation.");
+            }
+
             if (item.TransporterId.HasValue &&
                 !await operationRepository.ActiveTransporterExistsAsync(
                     item.TransporterId.Value, ct))
@@ -128,6 +138,9 @@ public sealed class UpdateImportCommandHandler(
             command.InvoicesReceivedDate,
             command.RequiredOffloadingDate,
             command.RequiredOffloadingTime);
+
+        if (command.ClearInvoicesReceivedDate)
+            operation.UpdateInvoicesReceivedDate(null);
 
         if (operation.ImportDetails is not null)
         {
@@ -189,6 +202,11 @@ public sealed class UpdateImportCommandHandler(
                 item.MissingDocsReceivedDate,
                 item.Destination,
                 item.FreeTimeTill);
+
+            if (item.TruckGroupId.HasValue)
+                container.AssignTruckGroup(item.TruckGroupId.Value);
+
+            container.ClearFields(item.ClearFields ?? []);
         }
 
         if (operation.LockedByUserId == userId)

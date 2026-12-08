@@ -135,6 +135,16 @@ public sealed class UpdateExportCommandHandler(
 
         foreach (var item in command.Containers)
         {
+            if (!operation.Containers.First(x => x.Id == item.ContainerId).AcceptsNumber(item.ContainerNumber))
+                return Result.Failure<bool>(OperationContainer.InvalidNumberMessage);
+
+            if (item.TruckGroupId.HasValue &&
+                operation.Containers.All(x => x.Id != item.TruckGroupId.Value))
+            {
+                return Result.Failure<bool>(
+                    "Containers can only be merged with a container of the same operation.");
+            }
+
             if (item.TransporterId.HasValue &&
                 !await operationRepository.ActiveTransporterExistsAsync(
                     item.TransporterId.Value, ct))
@@ -267,6 +277,11 @@ public sealed class UpdateExportCommandHandler(
                 item.DriverId,
                 item.MissingDocs,
                 item.MissingDocsReceivedDate);
+
+            if (item.TruckGroupId.HasValue)
+                container.AssignTruckGroup(item.TruckGroupId.Value);
+
+            container.ClearFields(item.ClearFields ?? []);
         }
 
         operation.UpdateNumberOfContainers(

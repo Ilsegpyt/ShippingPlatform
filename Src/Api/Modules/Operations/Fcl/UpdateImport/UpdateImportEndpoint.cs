@@ -2,6 +2,7 @@ using Identity.Domain.ValueObjects;
 using Identity.Infrastructure.Authorization;
 using MediatR;
 using Operations.Application.Operations.UpdateImport;
+using Operations.Domain.Entities.Fcl;
 using Operations.Domain.Enums;
 
 namespace Api.Modules.Operations.Fcl.UpdateImport;
@@ -40,12 +41,15 @@ public static class UpdateImportEndpoint
                             x.MissingDocsReceivedDate,
                             x.Destination,
                             x.FreeTimeTill,
-                            x.CarNumber))
+                            x.CarNumber,
+                            TruckGroupId: x.TruckGroupId,
+                            ClearFields: x.ClearFields))
                         .ToList(),
                     request.RequiredOffloadingDate,
                     request.RequiredOffloadingTime,
                     request.TerminalId,
-                    request.ClearTerminal);
+                    request.ClearTerminal,
+                    request.ClearInvoicesReceivedDate);
 
                 var result = await sender.Send(command, ct);
 
@@ -65,7 +69,8 @@ public sealed record UpdateImportRequest(
     DateOnly? RequiredOffloadingDate = null,
     TimeOnly? RequiredOffloadingTime = null,
     Guid? TerminalId = null,
-    bool ClearTerminal = false);
+    bool ClearTerminal = false,
+    bool ClearInvoicesReceivedDate = false);
 
 public sealed record UpdateImportContainerRequest(
     Guid ContainerId,
@@ -92,4 +97,6 @@ public sealed record UpdateImportContainerRequest(
     DateOnly? FreeTimeTill,
     string? CarNumber = null,
     string? DriverName = null,
-    string? DriverMobile = null);
+    string? DriverMobile = null,
+    Guid? TruckGroupId = null,
+    IReadOnlyCollection<ClearableContainerField>? ClearFields = null);

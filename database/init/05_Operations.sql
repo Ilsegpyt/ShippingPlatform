@@ -2329,3 +2329,28 @@ IF NOT EXISTS (SELECT 1 FROM [__EFMigrationsHistory] WHERE [MigrationId] = N'202
     VALUES (N'20261201073545_AddExportDetailsIsDeletedForBookingIndex', N'10.0.12');
 COMMIT;
 GO
+
+/* ===========================================================================
+   20261208130944_AddContainerTruckGroup
+   =========================================================================== */
+
+BEGIN TRANSACTION;
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261208130944_AddContainerTruckGroup'
+)
+BEGIN
+    ALTER TABLE [OperationContainers] ADD [TruckGroupId] uniqueidentifier NULL;
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261208130944_AddContainerTruckGroup'
+)
+BEGIN
+    INSERT INTO [__EFMigrationsHistory] ([MigrationId], [ProductVersion])
+    VALUES (N'20261208130944_AddContainerTruckGroup', N'10.0.12');
+END;
+
+COMMIT;
+GO

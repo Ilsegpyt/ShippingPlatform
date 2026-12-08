@@ -1,5 +1,6 @@
 using BuildingBlocks.Application;
 using MediatR;
+using Operations.Domain.Entities.Fcl;
 using Operations.Domain.Enums;
 
 namespace Operations.Application.Operations.UpdateExport;
@@ -38,5 +39,7 @@ public sealed record UpdateExportContainerItem(
     DateOnly? MissingDocsReceivedDate = null,
     string? CarNumber = null,
     string? DriverName = null,
-    string? DriverMobile = null
+    string? DriverMobile = null,
+    Guid? TruckGroupId = null,
+    IReadOnlyCollection<ClearableContainerField>? ClearFields = null
 );

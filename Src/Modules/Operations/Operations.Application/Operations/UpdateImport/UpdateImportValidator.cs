@@ -1,5 +1,6 @@
 ﻿
 using FluentValidation;
+using Operations.Domain.Entities.Fcl;
 using Operations.Domain.Enums;
 
 namespace Operations.Application.Operations.UpdateImport;
@@ -54,7 +55,7 @@ public sealed class UpdateImportContainerItemValidator
         RuleFor(x => x.ContainerNumber)
             .Must(value => value!.Trim().Length <= 11)
             .When(x => !string.IsNullOrWhiteSpace(x.ContainerNumber))
-            .WithMessage("Container number cannot exceed 11 characters.");
+            .WithMessage(OperationContainer.InvalidNumberMessage);
 
         RuleFor(x => x.MissingDocs)
             .MaximumLength(500)

@@ -158,6 +158,7 @@ public sealed class GetPagedOperationsQueryHandler(
                         container.DriverMobile ?? container.Driver?.MobileNumber,
                         container.VehicleId,
                         container.Vehicle?.CarNumber,
+                        container.TruckGroupId,
 
                         container.Updates
                             .OrderByDescending(update => update.CreatedAtUtc)
