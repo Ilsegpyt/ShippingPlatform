@@ -156,6 +156,9 @@ namespace CustomsClearance.Infrastructure.Migrations
                     b.Property<string>("ExtraAmountsJson")
                         .HasColumnType("nvarchar(max)");
 
+                    b.Property<Guid?>("HouseId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<string>("Mbl")
                         .IsRequired()
                         .HasMaxLength(120)
@@ -270,6 +273,9 @@ namespace CustomsClearance.Infrastructure.Migrations
                     b.Property<DateOnly?>("DeferredUntilDate")
                         .HasColumnType("date");
 
+                    b.Property<Guid?>("HouseId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<string>("Kind")
                         .IsRequired()
                         .HasMaxLength(20)
@@ -304,16 +310,20 @@ namespace CustomsClearance.Infrastructure.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("ShipmentId", "Kind")
-                        .IsUnique()
-                        .HasDatabaseName("UX_CustomsFinanceRequests_ShipmentId_Kind");
+                    b.HasIndex("HouseId");
 
                     b.HasIndex("Kind", "Status", "DeferredUntilDate")
                         .HasDatabaseName("IX_CustomsFinanceRequests_Kind_Status_DeferredUntilDate");
 
+                    b.HasIndex("ShipmentId", "Kind", "HouseId")
+                        .IsUnique()
+                        .HasDatabaseName("UX_CustomsFinanceRequests_ShipmentId_Kind_HouseId");
+
                     b.ToTable("CustomsFinanceRequests", "customs", t =>
                         {
                             t.HasCheckConstraint("CK_CustomsFinanceRequests_DeferredUntilDate", "[Status] <> 'Deferred' OR [DeferredUntilDate] IS NOT NULL");
+
+                            t.HasCheckConstraint("CK_CustomsFinanceRequests_HouseId", "([Kind] = 'Arrival' AND [HouseId] IS NULL) OR ([Kind] = 'Release' AND [HouseId] IS NOT NULL)");
 
                             t.HasCheckConstraint("CK_CustomsFinanceRequests_Kind", "[Kind] IN ('Arrival', 'Release')");
 
@@ -1042,6 +1052,11 @@ namespace CustomsClearance.Infrastructure.Migrations
 
             modelBuilder.Entity("CustomsClearance.Domain.Entities.CustomsFinanceRequest", b =>
                 {
+                    b.HasOne("CustomsClearance.Domain.Entities.OceanImportHouse", null)
+                        .WithMany()
+                        .HasForeignKey("HouseId")
+                        .OnDelete(DeleteBehavior.NoAction);
+
                     b.HasOne("CustomsClearance.Domain.Entities.CustomsShipment", null)
                         .WithMany()
                         .HasForeignKey("ShipmentId")

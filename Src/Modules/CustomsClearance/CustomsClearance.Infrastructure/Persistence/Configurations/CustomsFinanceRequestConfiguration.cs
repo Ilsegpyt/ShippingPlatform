@@ -22,6 +22,10 @@ public class CustomsFinanceRequestConfiguration
             table.HasCheckConstraint(
                 "CK_CustomsFinanceRequests_DeferredUntilDate",
                 "[Status] <> 'Deferred' OR [DeferredUntilDate] IS NOT NULL");
+
+            table.HasCheckConstraint(
+                "CK_CustomsFinanceRequests_HouseId",
+                "([Kind] = 'Arrival' AND [HouseId] IS NULL) OR ([Kind] = 'Release' AND [HouseId] IS NOT NULL)");
         });
 
         builder.HasKey(x => x.Id);
@@ -29,11 +33,16 @@ public class CustomsFinanceRequestConfiguration
         builder.Property(x => x.Id)
             .ValueGeneratedNever();
 
-        // One shipment can have one Arrival and one Release request.
         builder.HasOne<CustomsShipment>()
             .WithMany()
             .HasForeignKey(x => x.ShipmentId)
             .OnDelete(DeleteBehavior.Cascade);
+
+        // The shipment already cascades to its requests; SQL Server allows only one cascade path.
+        builder.HasOne<OceanImportHouse>()
+            .WithMany()
+            .HasForeignKey(x => x.HouseId)
+            .OnDelete(DeleteBehavior.NoAction);
 
         builder.Property(x => x.Kind)
             .HasConversion<string>()
@@ -70,9 +79,11 @@ public class CustomsFinanceRequestConfiguration
             .HasForeignKey(x => x.FinanceRequestId)
             .OnDelete(DeleteBehavior.Cascade);
 
-        builder.HasIndex(x => new { x.ShipmentId, x.Kind })
+        // One Arrival per shipment and one Release per house. No filter: Arrival rows (HouseId null) must be unique too.
+        builder.HasIndex(x => new { x.ShipmentId, x.Kind, x.HouseId })
             .IsUnique()
-            .HasDatabaseName("UX_CustomsFinanceRequests_ShipmentId_Kind");
+            .HasDatabaseName("UX_CustomsFinanceRequests_ShipmentId_Kind_HouseId")
+            .HasFilter(null);
 
         builder.HasIndex(x => new { x.Kind, x.Status, x.DeferredUntilDate })
             .HasDatabaseName("IX_CustomsFinanceRequests_Kind_Status_DeferredUntilDate");

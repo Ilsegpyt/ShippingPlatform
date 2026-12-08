@@ -12,9 +12,15 @@ public sealed class CustomsFinanceRepository(CustomsClearanceDbContext dbContext
     private static readonly string[] ReleaseStages = CustomsReleaseStage.Qualifying.ToArray();
     private static readonly string[] RequestStages = CustomsReleaseStage.Request.ToArray();
 
+    // One list row: a shipment (Arrival) or a house (Release).
     private sealed class Source
     {
+        public Guid Id { get; init; }
         public CustomsShipment Shipment { get; init; } = null!;
+        public short? HouseOrdinal { get; init; }
+        public Guid ClientId { get; init; }
+        public string? CertificateNumber { get; init; }
+        public string? Track { get; init; }
         public DateOnly EtaDate { get; init; }
         public DateOnly? AtaDate { get; init; }
         public string Mbl { get; init; } = null!;
@@ -54,71 +60,64 @@ public sealed class CustomsFinanceRepository(CustomsClearanceDbContext dbContext
     }
 
     public Task<CustomsFinanceRequest?> GetForUpdateAsync(
-        Guid shipmentId,
+        Guid id,
         CustomsFinanceKind kind,
         CancellationToken ct = default) =>
-        dbContext.CustomsFinanceRequests
-            .Include(x => x.Items)
-            .ThenInclude(i => i.ExtraAmounts)
-            .AsSplitQuery()
-            .FirstOrDefaultAsync(x => x.ShipmentId == shipmentId && x.Kind == kind, ct);
+        ForUpdate([id], kind).FirstOrDefaultAsync(ct);
 
     public async Task<IReadOnlyList<CustomsFinanceRequest>> GetManyForUpdateAsync(
-        IReadOnlyCollection<Guid> shipmentIds,
+        IReadOnlyCollection<Guid> ids,
         CustomsFinanceKind kind,
         CancellationToken ct = default) =>
-        await dbContext.CustomsFinanceRequests
+        await ForUpdate(ids, kind).ToListAsync(ct);
+
+    private IQueryable<CustomsFinanceRequest> ForUpdate(IReadOnlyCollection<Guid> ids, CustomsFinanceKind kind)
+    {
+        var requests = dbContext.CustomsFinanceRequests
             .Include(x => x.Items)
             .ThenInclude(i => i.ExtraAmounts)
-            .Where(x => x.Kind == kind && shipmentIds.Contains(x.ShipmentId))
-            .AsSplitQuery()
+            .Where(x => x.Kind == kind)
+            .AsSplitQuery();
+
+        return kind == CustomsFinanceKind.Release
+            ? requests.Where(x => x.HouseId != null && ids.Contains(x.HouseId.Value))
+            : requests.Where(x => ids.Contains(x.ShipmentId));
+    }
+
+    public async Task<IReadOnlyList<CustomsFinanceTarget>> GetOpenTargetsAsync(
+        IReadOnlyCollection<Guid> ids,
+        CustomsFinanceKind kind,
+        CancellationToken ct = default) =>
+        await OpenRows(kind)
+            .Where(x => ids.Contains(x.Id))
+            .Select(x => new CustomsFinanceTarget(
+                x.Id,
+                x.Shipment.Id,
+                x.HouseOrdinal == null ? null : x.Id,
+                x.Shipment.ShipmentNumber,
+                x.ClientId,
+                x.Mbl,
+                x.ShippingLine,
+                x.EtaDate,
+                x.AtaDate))
             .ToListAsync(ct);
 
-    public async Task<IReadOnlyList<CustomsFinanceBatchShipment>> GetOpenOceanImportShipmentsAsync(
+    public async Task<CustomsFinanceTarget?> GetOpenTargetAsync(
+        Guid id,
+        CustomsFinanceKind kind,
+        CancellationToken ct = default) =>
+        (await GetOpenTargetsAsync([id], kind, ct)).SingleOrDefault();
+
+    public async Task<ILookup<Guid, CustomsFinanceHouse>> GetHousesAsync(
         IReadOnlyCollection<Guid> shipmentIds,
         CancellationToken ct = default) =>
-        await dbContext.CustomsShipments
-            .AsNoTracking()
-            .Where(s => shipmentIds.Contains(s.Id)
-                        && s.ReportType == ReportType.OceanImport
-                        && s.Status == CustomsShipmentStatus.Open)
-            .Select(s => new CustomsFinanceBatchShipment(
-                s.Id,
-                s.ShipmentNumber,
-                s.ClientId,
-                s.OceanImportDetails!.Mbl,
-                s.OceanImportDetails.ShippingLine,
-                s.OceanImportDetails.EtaDate,
-                s.OceanImportDetails.AtaDate))
-            .ToListAsync(ct);
-
-    public async Task<IReadOnlyDictionary<Guid, IReadOnlyList<Guid>>> GetHouseClientIdsAsync(
-        IReadOnlyCollection<Guid> shipmentIds,
-        CancellationToken ct = default) =>
-        (await GetHousesAsync(shipmentIds, ct)).ToDictionary(g => g.Key, g => ClientIds(g));
-
-    private sealed record House(Guid ShipmentId, Guid ClientId, string? CurrentStage);
-
-    private async Task<ILookup<Guid, House>> GetHousesAsync(
-        IReadOnlyCollection<Guid> shipmentIds,
-        CancellationToken ct) =>
         (await dbContext.OceanImportHouses
             .AsNoTracking()
             .Where(h => shipmentIds.Contains(h.ShipmentId))
             .OrderBy(h => h.Ordinal)
-            .Select(h => new House(h.ShipmentId, h.ClientId, h.CurrentStage))
+            .Select(h => new CustomsFinanceHouse(h.Id, h.ShipmentId, h.Ordinal, h.ClientId))
             .ToListAsync(ct))
         .ToLookup(h => h.ShipmentId);
-
-    private static IReadOnlyList<Guid> ClientIds(IEnumerable<House> houses) =>
-        houses.Select(h => h.ClientId).Distinct().ToList();
-
-    public Task<bool> IsOpenOceanImportAsync(Guid shipmentId, CancellationToken ct = default) =>
-        dbContext.CustomsShipments.AnyAsync(
-            x => x.Id == shipmentId
-                 && x.ReportType == ReportType.OceanImport
-                 && x.Status == CustomsShipmentStatus.Open,
-            ct);
 
     public async Task<(IReadOnlyList<CustomsFinanceRow> Items, int TotalCount, CustomsFinanceTotals Totals)> GetPagedAsync(
         CustomsFinanceKind kind,
@@ -129,7 +128,7 @@ public sealed class CustomsFinanceRepository(CustomsClearanceDbContext dbContext
         int pageSize,
         CancellationToken ct = default)
     {
-        var query = ApplySearch(ForTab(kind, tab, today), search);
+        var query = ApplySearch(ForTab(kind, tab, today), kind, search);
 
         var totalCount = await query.CountAsync(ct);
 
@@ -201,14 +200,17 @@ public sealed class CustomsFinanceRepository(CustomsClearanceDbContext dbContext
 
         var page = await ordered
             .ThenBy(x => x.Shipment.Id)
+            .ThenBy(x => x.HouseOrdinal)
             .Skip((pageNumber - 1) * pageSize)
             .Take(pageSize)
             .Select(x => new
             {
-                x.Shipment.Id,
+                x.Id,
+                ShipmentId = x.Shipment.Id,
+                x.HouseOrdinal,
                 x.Shipment.ShipmentNumber,
-                x.Shipment.ClientId,
-                x.Shipment.CertificateNumber,
+                x.ClientId,
+                x.CertificateNumber,
                 x.Mbl,
                 x.ShippingLine,
                 x.EtaDate,
@@ -254,7 +256,7 @@ public sealed class CustomsFinanceRepository(CustomsClearanceDbContext dbContext
                         SortedExtras(i.ExtraAmounts)))
                     .ToList());
 
-        var houses = await GetHousesAsync(page.Select(x => x.Id).ToList(), ct);
+        var houses = await GetHousesAsync(page.Select(x => x.ShipmentId).Distinct().ToList(), ct);
 
         IReadOnlyList<CustomsFinanceItemDto> noItems = [];
 
@@ -292,8 +294,10 @@ public sealed class CustomsFinanceRepository(CustomsClearanceDbContext dbContext
                         .OrderBy(g => g.Key, StringComparer.Ordinal)
                         .ToDictionary(g => g.Key, g => g.Sum(e => e.Value), StringComparer.Ordinal),
                     financeItems,
-                    ClientIds(houses[x.Id]),
-                    houses[x.Id].Select(h => h.CurrentStage).ToList());
+                    kind == CustomsFinanceKind.Release ? [x.ClientId] : CustomsFinanceBatchMapping.ClientIds(houses[x.ShipmentId]),
+                    x.ShipmentId,
+                    x.HouseOrdinal,
+                    houses[x.ShipmentId].Count());
             })
             .ToList();
 
@@ -314,15 +318,17 @@ public sealed class CustomsFinanceRepository(CustomsClearanceDbContext dbContext
         return total;
     }
 
-    private static IQueryable<Source> ApplySearch(IQueryable<Source> query, string? search)
+    private static IQueryable<Source> ApplySearch(IQueryable<Source> query, CustomsFinanceKind kind, string? search)
     {
         if (string.IsNullOrWhiteSpace(search))
             return query;
 
         var term = search.Trim();
+        var perHouse = kind == CustomsFinanceKind.Release;
         return query.Where(x =>
             (x.Shipment.ShipmentNumber != null && x.Shipment.ShipmentNumber.Contains(term)) ||
-            x.Shipment.Houses.Any(h => h.CertificateNumber != null && h.CertificateNumber.Contains(term)) ||
+            (perHouse && x.CertificateNumber != null && x.CertificateNumber.Contains(term)) ||
+            (!perHouse && x.Shipment.Houses.Any(h => h.CertificateNumber != null && h.CertificateNumber.Contains(term))) ||
             (x.ShippingLine != null && x.ShippingLine.Contains(term)) ||
             x.Mbl.Contains(term));
     }
@@ -341,26 +347,57 @@ public sealed class CustomsFinanceRepository(CustomsClearanceDbContext dbContext
         CancellationToken ct = default) =>
         ForTab(kind, tab, today).CountAsync(x => x.Finance != null && x.Finance.ReturnedAtUtc != null, ct);
 
-    // Open Ocean Import shipments (inactive ones are hidden by the global query filter) with their finance row of this kind, if any.
-    private IQueryable<Source> ForTab(CustomsFinanceKind kind, CustomsFinanceTab tab, DateOnly today)
+    // Open Ocean Import only (inactive shipments are hidden by the global query filter), with the finance request of
+    // this kind, if any: one row per shipment for Arrival, one row per house for Release.
+    private IQueryable<Source> OpenRows(CustomsFinanceKind kind)
     {
         var finances = dbContext.CustomsFinanceRequests.AsNoTracking().Where(f => f.Kind == kind);
+        var shipments = dbContext.CustomsShipments
+            .AsNoTracking()
+            .Where(s => s.ReportType == ReportType.OceanImport && s.Status == CustomsShipmentStatus.Open);
 
-        var query =
-            from s in dbContext.CustomsShipments.AsNoTracking()
-            where s.ReportType == ReportType.OceanImport && s.Status == CustomsShipmentStatus.Open
-            join f in finances on s.Id equals f.ShipmentId into finance
-            from f in finance.DefaultIfEmpty()
-            select new Source
-            {
-                Shipment = s,
-                EtaDate = s.OceanImportDetails!.EtaDate,
-                AtaDate = s.OceanImportDetails.AtaDate,
-                Mbl = s.OceanImportDetails.Mbl,
-                ShippingLine = s.OceanImportDetails.ShippingLine,
-                CurrentStage = s.OceanImportDetails.CurrentStage,
-                Finance = f,
-            };
+        return kind == CustomsFinanceKind.Release
+            ? from s in shipments
+              join h in dbContext.OceanImportHouses.AsNoTracking() on s.Id equals h.ShipmentId
+              join f in finances on h.Id equals f.HouseId into finance
+              from f in finance.DefaultIfEmpty()
+              select new Source
+              {
+                  Id = h.Id,
+                  Shipment = s,
+                  HouseOrdinal = h.Ordinal,
+                  ClientId = h.ClientId,
+                  CertificateNumber = h.CertificateNumber,
+                  Track = h.Track,
+                  EtaDate = s.OceanImportDetails!.EtaDate,
+                  AtaDate = s.OceanImportDetails.AtaDate,
+                  Mbl = s.OceanImportDetails.Mbl,
+                  ShippingLine = s.OceanImportDetails.ShippingLine,
+                  CurrentStage = h.CurrentStage,
+                  Finance = f,
+              }
+            : from s in shipments
+              join f in finances on s.Id equals f.ShipmentId into finance
+              from f in finance.DefaultIfEmpty()
+              select new Source
+              {
+                  Id = s.Id,
+                  Shipment = s,
+                  HouseOrdinal = null,
+                  ClientId = s.ClientId,
+                  CertificateNumber = s.CertificateNumber,
+                  EtaDate = s.OceanImportDetails!.EtaDate,
+                  AtaDate = s.OceanImportDetails.AtaDate,
+                  Mbl = s.OceanImportDetails.Mbl,
+                  ShippingLine = s.OceanImportDetails.ShippingLine,
+                  CurrentStage = s.OceanImportDetails.CurrentStage,
+                  Finance = f,
+              };
+    }
+
+    private IQueryable<Source> ForTab(CustomsFinanceKind kind, CustomsFinanceTab tab, DateOnly today)
+    {
+        var query = OpenRows(kind);
 
         // Approved / Excluded are the same for both kinds.
         switch (tab)
@@ -392,13 +429,12 @@ public sealed class CustomsFinanceRepository(CustomsClearanceDbContext dbContext
                 CustomsFinanceTab.Forecast => query.Where(x =>
                     (x.Finance == null || x.Finance.Status != CustomsFinanceStatus.Disbursed) &&
                     x.AtaDate != null && x.AtaDate >= windowStart &&
-                    x.Shipment.Houses.Any(h =>
-                        (x.AtaDate <= today && h.CurrentStage != null && ReleaseStages.Contains(h.CurrentStage.Trim())) ||
-                        (x.AtaDate <= yesterday && (h.Track == blue || h.Track == green)) ||
-                        (x.AtaDate <= twoDaysAgo && h.Track == yellow))),
+                    ((x.AtaDate <= today && x.CurrentStage != null && ReleaseStages.Contains(x.CurrentStage.Trim())) ||
+                     (x.AtaDate <= yesterday && (x.Track == blue || x.Track == green)) ||
+                     (x.AtaDate <= twoDaysAgo && x.Track == yellow))),
                 CustomsFinanceTab.Request => query.Where(x =>
                     ((x.Finance == null || x.Finance.Status == CustomsFinanceStatus.Draft) &&
-                     x.Shipment.Houses.Any(h => h.CurrentStage != null && RequestStages.Contains(h.CurrentStage.Trim()))) ||
+                     x.CurrentStage != null && RequestStages.Contains(x.CurrentStage.Trim())) ||
                     (x.Finance != null && x.Finance.Status == CustomsFinanceStatus.Pending) ||
                     (x.Finance != null && x.Finance.Status == CustomsFinanceStatus.Deferred && x.Finance.DeferredUntilDate <= today)),
                 _ => query.Where(_ => false),

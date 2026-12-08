@@ -2,8 +2,8 @@ using CustomsClearance.Domain.Enums;
 
 namespace CustomsClearance.Domain.Entities;
 
-// Customs Finance state of one shipment per kind (Arrival / Release): unique on (ShipmentId, Kind),
-// created on the first amounts save / Approve / Exclude.
+// Customs Finance state: one Arrival request per shipment and one Release request per house, independent of each
+// other (unique on ShipmentId + Kind + HouseId). Created on the first amounts save / Approve / Exclude.
 // The priced lines live in Items (Arrival: one "DTHC" item; Release: one or more expense items).
 // Shipment amounts are never stored here: they are summed from Items and their ExtraAmounts.
 public class CustomsFinanceRequest
@@ -11,6 +11,8 @@ public class CustomsFinanceRequest
     public Guid Id { get; set; }
 
     public Guid ShipmentId { get; set; }
+
+    public Guid? HouseId { get; set; } // Release only; null for Arrival
 
     public CustomsFinanceKind Kind { get; set; }
 

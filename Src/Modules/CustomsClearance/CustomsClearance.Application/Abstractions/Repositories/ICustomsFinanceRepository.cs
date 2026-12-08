@@ -4,6 +4,7 @@ using CustomsClearance.Domain.Enums;
 
 namespace CustomsClearance.Application.Abstractions.Repositories;
 
+// "id" is the shipment id for Arrival and the house id for Release.
 public interface ICustomsFinanceRepository
 {
     void Add(CustomsFinanceRequest request);
@@ -19,26 +20,26 @@ public interface ICustomsFinanceRepository
     void AddBatch(CustomsFinanceApprovalBatch batch);
 
     // Tracked, with Items and their ExtraAmounts.
-    Task<CustomsFinanceRequest?> GetForUpdateAsync(Guid shipmentId, CustomsFinanceKind kind, CancellationToken ct = default);
+    Task<CustomsFinanceRequest?> GetForUpdateAsync(Guid id, CustomsFinanceKind kind, CancellationToken ct = default);
 
     // Tracked, with Items and their ExtraAmounts.
     Task<IReadOnlyList<CustomsFinanceRequest>> GetManyForUpdateAsync(
-        IReadOnlyCollection<Guid> shipmentIds,
+        IReadOnlyCollection<Guid> ids,
         CustomsFinanceKind kind,
         CancellationToken ct = default);
 
-    // Snapshot data of Open Ocean Import shipments (inactive ones are hidden).
-    Task<IReadOnlyList<CustomsFinanceBatchShipment>> GetOpenOceanImportShipmentsAsync(
-        IReadOnlyCollection<Guid> shipmentIds,
+    // Shipments / houses of Open Ocean Import shipments only (inactive ones are hidden).
+    Task<IReadOnlyList<CustomsFinanceTarget>> GetOpenTargetsAsync(
+        IReadOnlyCollection<Guid> ids,
+        CustomsFinanceKind kind,
         CancellationToken ct = default);
 
-    // Distinct clients of each shipment's houses, first house first (inactive shipments included).
-    Task<IReadOnlyDictionary<Guid, IReadOnlyList<Guid>>> GetHouseClientIdsAsync(
+    Task<CustomsFinanceTarget?> GetOpenTargetAsync(Guid id, CustomsFinanceKind kind, CancellationToken ct = default);
+
+    // Houses by shipment id, first house first (inactive shipments included).
+    Task<ILookup<Guid, CustomsFinanceHouse>> GetHousesAsync(
         IReadOnlyCollection<Guid> shipmentIds,
         CancellationToken ct = default);
-
-    // Active (not inactive), Open, Ocean Import.
-    Task<bool> IsOpenOceanImportAsync(Guid shipmentId, CancellationToken ct = default);
 
     Task<(IReadOnlyList<CustomsFinanceRow> Items, int TotalCount, CustomsFinanceTotals Totals)> GetPagedAsync(
         CustomsFinanceKind kind,

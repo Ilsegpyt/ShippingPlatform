@@ -5,7 +5,8 @@ using CustomsClearance.Domain.Enums;
 namespace CustomsClearance.Application.CustomsShipments.Finance;
 
 // Customs Finance screen: Open Ocean Import shipments only, all day comparisons in Cairo time.
-// Each shipment has up to two independent finance requests: Arrival and Release (unique on ShipmentId + Kind).
+// Arrival is one request per shipment. Release is one request per house: each house joins, is approved, deferred and
+// leaves into History on its own. A finance "id" is therefore the shipment id for Arrival and the house id for Release.
 //
 // Arrival (DTHC):
 //   Forecast : Today <= EtaDate <= Today + 15, excluding Disbursed (confirmed into History)
@@ -17,7 +18,6 @@ namespace CustomsClearance.Application.CustomsShipments.Finance;
 //              or Blue / Green track from ATA + 1, or Yellow track from ATA + 2 = 48h), excluding Disbursed
 //   Request  : (no decision and CurrentStage in CustomsReleaseStage.Request: PricingCompleted / AwaitingClientConfirmation / DutiesPaid) or Pending or Deferred with DeferredUntilDate <= Today
 //   Approved / Excluded : as Arrival
-// Per-house fields (stage, track) qualify the whole shipment as soon as one house matches.
 // Disbursed requests have left Approved Requests into an approval batch (History).
 public enum CustomsFinanceTab
 {
@@ -62,7 +62,8 @@ public sealed record CustomsFinanceItemDto(
     IReadOnlyDictionary<string, decimal> ExtraAmounts);
 
 // Shipment-level Egp / Eur / Usd / ExtraAmounts are the sums across Items (empty Items when no request yet).
-// ClientIds and HouseStages cover every house in order; ClientId, CertificateNumber and CurrentStage are the first house's.
+// Release: Id is the house id, and the client, certificate and stage are that house's.
+// Arrival: Id is the shipment id, ClientIds cover every house, and the certificate and stage are the first house's.
 public sealed record CustomsFinanceRow(
     Guid Id,
     string? ShipmentNumber,
@@ -89,7 +90,9 @@ public sealed record CustomsFinanceRow(
     IReadOnlyDictionary<string, decimal> ExtraAmounts,
     IReadOnlyList<CustomsFinanceItemDto> Items,
     IReadOnlyList<Guid> ClientIds,
-    IReadOnlyList<string?> HouseStages);
+    Guid ShipmentId,
+    short? HouseOrdinal,
+    int HouseCount);
 
 // Sums of the tab's amounts (null while no amounts exist); ExtraTotals per extra currency code.
 public sealed record CustomsFinanceTotals(
@@ -149,7 +152,10 @@ public sealed record CustomsFinanceBatchItemDto(
     decimal? Usd,
     IReadOnlyDictionary<string, decimal> ExtraAmounts,
     IReadOnlyList<CustomsFinanceItemDto> Items,
-    IReadOnlyList<Guid> ClientIds);
+    IReadOnlyList<Guid> ClientIds,
+    Guid? HouseId,
+    short? HouseOrdinal,
+    int HouseCount);
 
 public sealed record CustomsFinanceBatchDto(
     Guid Id,
@@ -174,9 +180,11 @@ public sealed record CustomsFinanceHistoryList(
     CustomsFinanceKind Kind,
     IReadOnlyList<string> ActiveExtraCurrencies);
 
-// Snapshot of an approved request taken when a batch is approved.
-public sealed record CustomsFinanceBatchShipment(
+// What a finance id points to: a shipment (Arrival) or one of its houses (Release), with the data a batch keeps.
+public sealed record CustomsFinanceTarget(
+    Guid Id,
     Guid ShipmentId,
+    Guid? HouseId,
     string? ShipmentNumber,
     Guid ClientId,
     string Mbl,
@@ -184,13 +192,15 @@ public sealed record CustomsFinanceBatchShipment(
     DateOnly EtaDate,
     DateOnly? AtaDate);
 
+public sealed record CustomsFinanceHouse(Guid Id, Guid ShipmentId, short Ordinal, Guid ClientId);
+
 // Approval batch entity -> DTO (batch approve result and History).
 public static class CustomsFinanceBatchMapping
 {
-    // The batch keeps the first client only; the others come from the houses, whose clients never change.
+    // An Arrival item keeps the first client only; the others come from the houses, whose clients never change.
     public static CustomsFinanceBatchDto ToDto(
         CustomsFinanceApprovalBatch b,
-        IReadOnlyDictionary<Guid, IReadOnlyList<Guid>> clientIds) =>
+        ILookup<Guid, CustomsFinanceHouse> houses) =>
         new(
             b.Id,
             b.ReferenceNumber,
@@ -207,6 +217,7 @@ public static class CustomsFinanceBatchMapping
             b.Items
                 .OrderBy(i => i.ShipmentNumber)
                 .ThenBy(i => i.Mbl)
+                .ThenBy(i => Ordinal(i, houses))
                 .Select(i => new CustomsFinanceBatchItemDto(
                     i.Id,
                     i.ShipmentId,
@@ -230,8 +241,17 @@ public static class CustomsFinanceBatchMapping
                             l.Usd,
                             CustomsFinanceAmountsJson.Read(l.ExtraAmountsJson)))
                         .ToList(),
-                    clientIds.GetValueOrDefault(i.ShipmentId) ?? [i.ClientId]))
+                    i.HouseId is null && houses.Contains(i.ShipmentId) ? ClientIds(houses[i.ShipmentId]) : [i.ClientId],
+                    i.HouseId,
+                    Ordinal(i, houses),
+                    houses[i.ShipmentId].Count()))
                 .ToList());
+
+    public static IReadOnlyList<Guid> ClientIds(IEnumerable<CustomsFinanceHouse> houses) =>
+        houses.Select(h => h.ClientId).Distinct().ToList();
+
+    private static short? Ordinal(CustomsFinanceApprovalBatchItem item, ILookup<Guid, CustomsFinanceHouse> houses) =>
+        item.HouseId is null ? null : houses[item.ShipmentId].FirstOrDefault(h => h.Id == item.HouseId)?.Ordinal;
 }
 
 // JSON form of extra currency dictionaries stored on batches / batch items.

@@ -36,8 +36,9 @@ public class CustomsFinanceApprovalBatchItem
     public Guid BatchId { get; set; }
 
     public Guid ShipmentId { get; set; }
+    public Guid? HouseId { get; set; } // Release only; null for Arrival
     public string? ShipmentNumber { get; set; }
-    public Guid ClientId { get; set; }
+    public Guid ClientId { get; set; } // The house's client for Release, the first house's for Arrival
     public string Mbl { get; set; } = null!;
     public string? ShippingLine { get; set; }
 

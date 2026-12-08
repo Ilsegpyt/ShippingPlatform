@@ -11,15 +11,16 @@ using MediatR;
 
 namespace CustomsClearance.Application.CustomsShipments.Finance;
 
-// All commands work on the (ShipmentId, Kind) finance request: Arrival and Release are independent.
+// Every command works on one finance request. Id is the shipment id for Arrival and the house id for Release,
+// so Arrival and each house's Release are independent.
 
-// Approve: the shipment leaves the finance request list and moves to Approved Requests.
-public sealed record ApproveCustomsFinanceCommand(Guid ShipmentId, CustomsFinanceKind Kind, string? Note) : IRequest<Result>;
+// Approve: the row leaves the finance request list and moves to Approved Requests.
+public sealed record ApproveCustomsFinanceCommand(Guid Id, CustomsFinanceKind Kind, string? Note) : IRequest<Result>;
 
 // Exclude: Defer (back on the request list on DeferredUntilDate). Defer is the only mode.
 // From Approved Requests the request is marked Returned (alert for the Finance Request owner).
 public sealed record ExcludeCustomsFinanceCommand(
-    Guid ShipmentId,
+    Guid Id,
     CustomsFinanceKind Kind,
     CustomsFinanceExcludeMode Mode,
     DateOnly? DeferredUntilDate,
@@ -27,7 +28,7 @@ public sealed record ExcludeCustomsFinanceCommand(
     : IRequest<Result>;
 
 // Restore: an excluded (Deferred) shipment goes back to the request list as Pending.
-public sealed record RestoreCustomsFinanceCommand(Guid ShipmentId, CustomsFinanceKind Kind) : IRequest<Result>;
+public sealed record RestoreCustomsFinanceCommand(Guid Id, CustomsFinanceKind Kind) : IRequest<Result>;
 
 // Amounts: editable from Forecast, Finance Request and Excluded (blank = null). Not on Approved / Disbursed requests.
 // Items replace the stored items in order (item N -> Ordinal N); each has its own EGP / EUR / USD and extras
@@ -35,7 +36,7 @@ public sealed record RestoreCustomsFinanceCommand(Guid ShipmentId, CustomsFinanc
 // Arrival: normalized to one "DTHC" item (at most one item accepted). Release: 0..MaxItems items, each with an
 // expense type; an empty list clears every item. Shipment totals are always summed from the items.
 public sealed record UpdateCustomsFinanceAmountsCommand(
-    Guid ShipmentId,
+    Guid Id,
     CustomsFinanceKind Kind,
     IReadOnlyList<CustomsFinanceItemInput>? Items)
     : IRequest<Result>;
@@ -43,7 +44,7 @@ public sealed record UpdateCustomsFinanceAmountsCommand(
 // Batch approval (Approved Requests -> History): the selected Approved requests become Disbursed under one reference.
 public sealed record ApproveCustomsFinanceBatchCommand(
     CustomsFinanceKind Kind,
-    IReadOnlyList<Guid> ShipmentIds,
+    IReadOnlyList<Guid> Ids,
     string? Note)
     : IRequest<Result<CustomsFinanceBatchDto>>;
 
@@ -51,7 +52,7 @@ public sealed class UpdateCustomsFinanceAmountsCommandValidator : AbstractValida
 {
     public UpdateCustomsFinanceAmountsCommandValidator()
     {
-        RuleFor(x => x.ShipmentId).NotEmpty();
+        RuleFor(x => x.Id).NotEmpty();
         RuleFor(x => x.Kind).IsInEnum();
 
         RuleFor(x => x.Items)
@@ -61,7 +62,7 @@ public sealed class UpdateCustomsFinanceAmountsCommandValidator : AbstractValida
 
         RuleFor(x => x.Items)
             .Must(items => items!.Count <= CustomsFinanceItem.MaxItems)
-            .WithMessage($"Up to {CustomsFinanceItem.MaxItems} items are allowed per shipment.")
+            .WithMessage($"Up to {CustomsFinanceItem.MaxItems} items are allowed per request.")
             .When(x => x.Items is not null);
 
         RuleForEach(x => x.Items)
@@ -137,14 +138,15 @@ public sealed class UpdateCustomsFinanceAmountsCommandHandler(
 {
     public async Task<Result> Handle(UpdateCustomsFinanceAmountsCommand cmd, CancellationToken ct)
     {
-        if (!await customsFinanceRepository.IsOpenOceanImportAsync(cmd.ShipmentId, ct))
+        var target = await customsFinanceRepository.GetOpenTargetAsync(cmd.Id, cmd.Kind, ct);
+        if (target is null)
             return Result.Failure(CustomsFinanceRules.NotEligible);
 
-        var request = await customsFinanceRepository.GetForUpdateAsync(cmd.ShipmentId, cmd.Kind, ct);
+        var request = await customsFinanceRepository.GetForUpdateAsync(cmd.Id, cmd.Kind, ct);
         if (request is null)
         {
             // Draft, not Pending: Pending is reserved for Restore and would put the shipment on the request list early.
-            request = CustomsFinanceRules.New(cmd.ShipmentId, cmd.Kind, CustomsFinanceStatus.Draft);
+            request = CustomsFinanceRules.New(target, cmd.Kind, CustomsFinanceStatus.Draft);
             customsFinanceRepository.Add(request);
         }
         else if (request.Status is CustomsFinanceStatus.Approved or CustomsFinanceStatus.Disbursed)
@@ -248,7 +250,7 @@ public sealed class ApproveCustomsFinanceCommandValidator : AbstractValidator<Ap
 {
     public ApproveCustomsFinanceCommandValidator()
     {
-        RuleFor(x => x.ShipmentId).NotEmpty();
+        RuleFor(x => x.Id).NotEmpty();
         RuleFor(x => x.Kind).IsInEnum();
         RuleFor(x => x.Note).MaximumLength(500);
     }
@@ -258,7 +260,7 @@ public sealed class ExcludeCustomsFinanceCommandValidator : AbstractValidator<Ex
 {
     public ExcludeCustomsFinanceCommandValidator()
     {
-        RuleFor(x => x.ShipmentId).NotEmpty();
+        RuleFor(x => x.Id).NotEmpty();
         RuleFor(x => x.Kind).IsInEnum();
         RuleFor(x => x.Mode).IsInEnum().WithMessage("Defer is the only way to exclude a finance request.");
         RuleFor(x => x.Note).MaximumLength(500);
@@ -273,7 +275,7 @@ public sealed class RestoreCustomsFinanceCommandValidator : AbstractValidator<Re
 {
     public RestoreCustomsFinanceCommandValidator()
     {
-        RuleFor(x => x.ShipmentId).NotEmpty();
+        RuleFor(x => x.Id).NotEmpty();
         RuleFor(x => x.Kind).IsInEnum();
     }
 }
@@ -285,12 +287,12 @@ public sealed class ApproveCustomsFinanceBatchCommandValidator : AbstractValidat
         RuleFor(x => x.Kind).IsInEnum();
         RuleFor(x => x.Note).MaximumLength(500);
 
-        RuleFor(x => x.ShipmentIds)
+        RuleFor(x => x.Ids)
             .NotNull()
             .Must(ids => ids.Count > 0).WithMessage("Select at least one shipment.")
             .Must(ids => ids.Count <= 500).WithMessage("Up to 500 shipments can be approved at once.");
 
-        RuleForEach(x => x.ShipmentIds).NotEmpty();
+        RuleForEach(x => x.Ids).NotEmpty();
     }
 }
 
@@ -303,10 +305,11 @@ public sealed class ApproveCustomsFinanceCommandHandler(
 {
     public async Task<Result> Handle(ApproveCustomsFinanceCommand cmd, CancellationToken ct)
     {
-        if (!await customsFinanceRepository.IsOpenOceanImportAsync(cmd.ShipmentId, ct))
+        var target = await customsFinanceRepository.GetOpenTargetAsync(cmd.Id, cmd.Kind, ct);
+        if (target is null)
             return Result.Failure(CustomsFinanceRules.NotEligible);
 
-        var request = await CustomsFinanceRules.GetOrAddAsync(customsFinanceRepository, cmd.ShipmentId, cmd.Kind, ct);
+        var request = await CustomsFinanceRules.GetOrAddAsync(customsFinanceRepository, target, cmd.Kind, ct);
         if (request.Status == CustomsFinanceStatus.Approved)
             return Result.Failure("This finance request is already approved.");
         if (request.Status == CustomsFinanceStatus.Disbursed)
@@ -343,10 +346,11 @@ public sealed class ExcludeCustomsFinanceCommandHandler(
         if (cmd.DeferredUntilDate <= CustomsCairoTime.Today(clock))
             return Result.Failure("The defer date must be after today (Cairo date).");
 
-        if (!await customsFinanceRepository.IsOpenOceanImportAsync(cmd.ShipmentId, ct))
+        var target = await customsFinanceRepository.GetOpenTargetAsync(cmd.Id, cmd.Kind, ct);
+        if (target is null)
             return Result.Failure(CustomsFinanceRules.NotEligible);
 
-        var request = await CustomsFinanceRules.GetOrAddAsync(customsFinanceRepository, cmd.ShipmentId, cmd.Kind, ct);
+        var request = await CustomsFinanceRules.GetOrAddAsync(customsFinanceRepository, target, cmd.Kind, ct);
         if (request.Status == CustomsFinanceStatus.Disbursed)
             return Result.Failure(CustomsFinanceRules.AlreadyDisbursed);
 
@@ -393,10 +397,11 @@ public sealed class RestoreCustomsFinanceCommandHandler(
 {
     public async Task<Result> Handle(RestoreCustomsFinanceCommand cmd, CancellationToken ct)
     {
-        if (!await customsFinanceRepository.IsOpenOceanImportAsync(cmd.ShipmentId, ct))
+        var target = await customsFinanceRepository.GetOpenTargetAsync(cmd.Id, cmd.Kind, ct);
+        if (target is null)
             return Result.Failure(CustomsFinanceRules.NotEligible);
 
-        var request = await customsFinanceRepository.GetForUpdateAsync(cmd.ShipmentId, cmd.Kind, ct);
+        var request = await customsFinanceRepository.GetForUpdateAsync(cmd.Id, cmd.Kind, ct);
         if (request is null ||
             request.Status != CustomsFinanceStatus.Deferred)
             return Result.Failure("Only a deferred finance request can be restored.");
@@ -423,10 +428,10 @@ public sealed class ApproveCustomsFinanceBatchCommandHandler(
 {
     public async Task<Result<CustomsFinanceBatchDto>> Handle(ApproveCustomsFinanceBatchCommand cmd, CancellationToken ct)
     {
-        var ids = cmd.ShipmentIds.Distinct().ToList();
+        var ids = cmd.Ids.Distinct().ToList();
 
-        var shipments = await customsFinanceRepository.GetOpenOceanImportShipmentsAsync(ids, ct);
-        if (shipments.Count != ids.Count)
+        var targets = await customsFinanceRepository.GetOpenTargetsAsync(ids, cmd.Kind, ct);
+        if (targets.Count != ids.Count)
             return Result.Failure<CustomsFinanceBatchDto>(
                 "Some selected shipments are no longer open Ocean Import shipments; refresh the list and try again.");
 
@@ -446,7 +451,7 @@ public sealed class ApproveCustomsFinanceBatchCommandHandler(
             .DefaultIfEmpty(0)
             .Max() + 1;
 
-        var shipmentsById = shipments.ToDictionary(s => s.ShipmentId);
+        var targetsById = targets.ToDictionary(t => t.Id);
         var batch = new CustomsFinanceApprovalBatch
         {
             Id = Guid.NewGuid(),
@@ -456,7 +461,7 @@ public sealed class ApproveCustomsFinanceBatchCommandHandler(
             ApprovedByUserId = CustomsFinanceRules.UserId(currentUser),
             ApprovedByName = userName,
             Note = CustomsFinanceRules.Clean(cmd.Note),
-            ShipmentCount = requests.Count,
+            ShipmentCount = requests.Select(r => r.ShipmentId).Distinct().Count(),
         };
 
         // Shipment and batch totals are summed from the items.
@@ -468,19 +473,20 @@ public sealed class ApproveCustomsFinanceBatchCommandHandler(
 
         foreach (var request in requests)
         {
-            var shipment = shipmentsById[request.ShipmentId];
+            var target = targetsById[request.HouseId ?? request.ShipmentId];
             var items = request.Items.OrderBy(i => i.Ordinal).ToList();
 
             var batchItem = new CustomsFinanceApprovalBatchItem
             {
                 Id = Guid.NewGuid(),
                 BatchId = batch.Id,
-                ShipmentId = shipment.ShipmentId,
-                ShipmentNumber = shipment.ShipmentNumber,
-                ClientId = shipment.ClientId,
-                Mbl = shipment.Mbl,
-                ShippingLine = shipment.ShippingLine,
-                ReferenceDate = cmd.Kind == CustomsFinanceKind.Arrival ? shipment.EtaDate : shipment.AtaDate,
+                ShipmentId = target.ShipmentId,
+                HouseId = target.HouseId,
+                ShipmentNumber = target.ShipmentNumber,
+                ClientId = target.ClientId,
+                Mbl = target.Mbl,
+                ShippingLine = target.ShippingLine,
+                ReferenceDate = cmd.Kind == CustomsFinanceKind.Arrival ? target.EtaDate : target.AtaDate,
                 Egp = CustomsFinanceRules.SumOrNull(items.Select(i => i.Egp)),
                 Eur = CustomsFinanceRules.SumOrNull(items.Select(i => i.Eur)),
                 Usd = CustomsFinanceRules.SumOrNull(items.Select(i => i.Usd)),
@@ -514,8 +520,8 @@ public sealed class ApproveCustomsFinanceBatchCommandHandler(
 
         await customsClearanceUnitOfWork.SaveChangesAsync(ct);
 
-        var clientIds = await customsFinanceRepository.GetHouseClientIdsAsync(ids, ct);
-        return Result.Success(CustomsFinanceBatchMapping.ToDto(batch, clientIds));
+        var houses = await customsFinanceRepository.GetHousesAsync(targets.Select(t => t.ShipmentId).Distinct().ToList(), ct);
+        return Result.Success(CustomsFinanceBatchMapping.ToDto(batch, houses));
     }
 }
 
@@ -527,12 +533,13 @@ internal static class CustomsFinanceRules
 
     // Arrival starts with its single (blank) "DTHC" item; Release starts with no items.
     // Added through the repository with the request (DbSet.Add tracks the whole graph).
-    public static CustomsFinanceRequest New(Guid shipmentId, CustomsFinanceKind kind, CustomsFinanceStatus status)
+    public static CustomsFinanceRequest New(CustomsFinanceTarget target, CustomsFinanceKind kind, CustomsFinanceStatus status)
     {
         var request = new CustomsFinanceRequest
         {
             Id = Guid.NewGuid(),
-            ShipmentId = shipmentId,
+            ShipmentId = target.ShipmentId,
+            HouseId = target.HouseId,
             Kind = kind,
             Status = status,
         };
@@ -559,15 +566,15 @@ internal static class CustomsFinanceRules
 
     public static async Task<CustomsFinanceRequest> GetOrAddAsync(
         ICustomsFinanceRepository repository,
-        Guid shipmentId,
+        CustomsFinanceTarget target,
         CustomsFinanceKind kind,
         CancellationToken ct)
     {
-        var request = await repository.GetForUpdateAsync(shipmentId, kind, ct);
+        var request = await repository.GetForUpdateAsync(target.Id, kind, ct);
         if (request is not null)
             return request;
 
-        request = New(shipmentId, kind, CustomsFinanceStatus.Pending);
+        request = New(target, kind, CustomsFinanceStatus.Pending);
         repository.Add(request);
         return request;
     }

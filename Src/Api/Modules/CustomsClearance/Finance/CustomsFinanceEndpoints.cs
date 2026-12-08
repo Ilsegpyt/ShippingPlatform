@@ -8,6 +8,7 @@ using MediatR;
 namespace Api.Modules.CustomsClearance.Finance;
 
 // Customs Finance screen (Open Ocean Import shipments, Cairo dates), per kind: Arrival (DTHC) | Release.
+// {id} / ids are the row ids of the lists: the shipment id for Arrival, the house id for Release.
 // Temporarily restricted to Super Admin via dedicated finance permissions.
 public static class CustomsFinanceEndpoints
 {
@@ -122,13 +123,13 @@ public static class CustomsFinanceEndpoints
                     : Results.BadRequest(result.Error);
             }).RequirePermission(PermissionCatalog.CustomsFinanceEdit);
 
-        // Approved Requests -> History: { kind, shipmentIds, note? }; returns the batch with its referenceNumber.
+        // Approved Requests -> History: { kind, ids, note? }; returns the batch with its referenceNumber.
         app.MapPost(
             "/api/customs-clearance/finance/batches/approve",
             async (ApproveCustomsFinanceBatchRequest request, ISender sender, CancellationToken ct) =>
             {
                 var result = await sender.Send(
-                    new ApproveCustomsFinanceBatchCommand(request.Kind, request.ShipmentIds ?? [], request.Note),
+                    new ApproveCustomsFinanceBatchCommand(request.Kind, request.Ids ?? [], request.Note),
                     ct);
 
                 return result.IsSuccess
@@ -154,5 +155,5 @@ public sealed record ExcludeCustomsFinanceRequest(
 
 public sealed record ApproveCustomsFinanceBatchRequest(
     CustomsFinanceKind Kind,
-    IReadOnlyList<Guid>? ShipmentIds,
+    IReadOnlyList<Guid>? Ids,
     string? Note);
