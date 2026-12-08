@@ -107,6 +107,8 @@ public sealed class CustomsShipmentRepository(CustomsClearanceDbContext dbContex
             .Include(x => x.OceanExportDetails)
             .Include(x => x.DomesticImportDetails)
             .Include(x => x.Containers.OrderBy(c => c.Ordinal))
+            .Include(x => x.Houses.OrderBy(h => h.Ordinal))
+                .ThenInclude(h => h.Factory)
             .AsSplitQuery()
             .ToListAsync(ct);
     }
@@ -175,6 +177,20 @@ public sealed class CustomsShipmentRepository(CustomsClearanceDbContext dbContex
         var tracks = hasImport ? await DistinctText(query.SelectMany(x => x.Houses).Select(h => h.Track), ct) : empty;
         var currentStages = hasImport ? await DistinctText(query.SelectMany(x => x.Houses).Select(h => h.CurrentStage), ct) : empty;
 
+        var factories = hasImport ? await DistinctText(query.SelectMany(x => x.Houses).Select(h => h.Factory!.Name), ct) : empty;
+
+        // In enum order, not alphabetical. Shipments created before types existed have none.
+        var shipmentTypes = hasImport
+            ? (await query
+                    .Where(x => x.OceanImportDetails!.ShipmentType != null)
+                    .Select(x => x.OceanImportDetails!.ShipmentType!.Value)
+                    .Distinct()
+                    .ToListAsync(ct))
+                .Order()
+                .Select(x => x.ToString())
+                .ToList()
+            : empty;
+
         var containerTypes = new List<string>();
         if (hasImport) containerTypes.AddRange(await DistinctText(query.Select(x => x.OceanImportDetails!.ContainerType), ct));
         if (hasExport) containerTypes.AddRange(await DistinctText(query.Select(x => x.OceanExportDetails!.ContainerType), ct));
@@ -217,7 +233,9 @@ public sealed class CustomsShipmentRepository(CustomsClearanceDbContext dbContex
             tracks,
             currentStages,
             customsAreas,
-            Merge(certificationTypes));
+            Merge(certificationTypes),
+            shipmentTypes,
+            factories);
     }
 
     private static async Task<IReadOnlyList<string>> DistinctText(IQueryable<string?> values, CancellationToken ct) =>
@@ -283,6 +301,8 @@ public sealed class CustomsShipmentRepository(CustomsClearanceDbContext dbContex
             .Include(x => x.OceanExportDetails)
             .Include(x => x.DomesticImportDetails)
             .Include(x => x.Containers.OrderBy(c => c.Ordinal))
+            .Include(x => x.Houses.OrderBy(h => h.Ordinal))
+                .ThenInclude(h => h.Factory)
             .AsSplitQuery()
             .Skip((pageNumber - 1) * pageSize)
             .Take(pageSize)

@@ -27,7 +27,9 @@ public sealed record CustomsFilterOptions(
     IReadOnlyList<string> Tracks,
     IReadOnlyList<string> CurrentStages,
     IReadOnlyList<string> CustomsAreas,
-    IReadOnlyList<string> CertificationTypes);
+    IReadOnlyList<string> CertificationTypes,
+    IReadOnlyList<string> ShipmentTypes,
+    IReadOnlyList<string> Factories);
 
 public sealed class GetCustomsFilterOptionsQueryHandler(
     ICustomsShipmentRepository customsShipmentRepository)

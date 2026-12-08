@@ -69,7 +69,7 @@ public static class GetCustomsShipmentsEndpoint
                         {
                             var row = JsonSerializer.SerializeToNode(x, options)!.AsObject();
                             row["alerts"] = null;
-                            return row;
+                            return row.AddBreakdown(OceanImportBreakdownDto.From(x), options);
                         })
                         .ToList();
 

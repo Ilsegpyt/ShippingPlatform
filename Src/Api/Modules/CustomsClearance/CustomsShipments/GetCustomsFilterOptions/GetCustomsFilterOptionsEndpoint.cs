@@ -63,6 +63,8 @@ public static class GetCustomsFilterOptionsEndpoint
                     currentStages = o.CurrentStages,
                     customsAreas = o.CustomsAreas,
                     certificationTypes = o.CertificationTypes,
+                    shipmentTypes = o.ShipmentTypes,
+                    factories = o.Factories,
                 });
             }).RequirePermission(PermissionCatalog.CustomsShipmentsView);
     }

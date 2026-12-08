@@ -140,6 +140,16 @@ internal static class CustomsShipmentQueryRules
                     (x.DomesticImportDetails != null && EF.Functions.Like(x.DomesticImportDetails.CommercialInvoiceNumber, $"%{term}%"));
 
             // ----- Ocean Import -----
+            case "shipmenttype":
+                if (Enum.TryParse<OceanImportShipmentType>(term, true, out var shipmentType))
+                    return x => x.OceanImportDetails != null && x.OceanImportDetails.ShipmentType == shipmentType;
+                return x => false;
+            case "factory":
+                return x => x.Houses.Any(h => h.Factory != null && h.Factory.Name == term);
+            case "storagefreetime":
+                return int.TryParse(term, out var storageFreeTime)
+                    ? x => x.OceanImportDetails != null && x.OceanImportDetails.StorageFreeTime == storageFreeTime
+                    : x => false;
             case "track":
                 return x => x.Houses.Any(h => h.Track == term);
             case "shippingline":
@@ -252,6 +262,10 @@ internal static class CustomsShipmentQueryRules
                 ? Sort(query, x => x.DomesticImportDetails!.CommercialInvoiceNumber, asc)
                 : Sort(query, x => x.OceanExportDetails!.CommercialInvoiceNumber, asc),
 
+            "shipmenttype" => Sort(query, x => x.OceanImportDetails!.ShipmentType, asc),
+            "factory" => Sort(
+                query, x => x.Houses.OrderBy(h => h.Ordinal).Select(h => h.Factory!.Name).FirstOrDefault(), asc),
+            "storagefreetime" => Sort(query, x => x.OceanImportDetails!.StorageFreeTime, asc),
             "track" => Sort(query, x => x.OceanImportDetails!.Track, asc),
             "customsdeclarations" => Sort(query, x => x.OceanImportDetails!.CustomsDeclarations, asc),
             "acidnumber" => Sort(query, x => x.OceanImportDetails!.AcidNumber, asc),
