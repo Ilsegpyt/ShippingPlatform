@@ -17,6 +17,14 @@ public class OceanImportDetailsConfiguration
                 "[ClearanceType] IN ('Final', 'Transit', 'Drawback', 'Temporary', 'Personal', 'Exemptions', 'CustomsSuspense', 'RepairAndReturn', 'DisplayAndReturn')");
 
             table.HasCheckConstraint(
+                "CK_OceanImportDetails_ShipmentType",
+                "[ShipmentType] IS NULL OR [ShipmentType] IN ('BackToBack', 'Direct', 'Consolidation', 'Lcl')");
+
+            table.HasCheckConstraint(
+                "CK_OceanImportDetails_StorageFreeTime",
+                "[StorageFreeTime] IS NULL OR [StorageFreeTime] >= 0");
+
+            table.HasCheckConstraint(
                 "CK_OceanImportDetails_AcidNumber",
                 "[AcidNumber] IS NULL OR (LEN([AcidNumber]) = 19 AND [AcidNumber] NOT LIKE '%[^0-9]%')");
 
@@ -42,6 +50,10 @@ public class OceanImportDetailsConfiguration
         });
 
         builder.HasKey(x => x.ShipmentId);
+
+        builder.Property(x => x.ShipmentType)
+            .HasConversion<string>()
+            .HasMaxLength(20);
 
         builder.Property(x => x.ClearanceType)
             .HasConversion<string>()

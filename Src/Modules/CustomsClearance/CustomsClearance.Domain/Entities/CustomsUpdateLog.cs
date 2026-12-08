@@ -6,6 +6,7 @@ public class CustomsUpdateLog
     public Guid Id { get; set; }
 
     public Guid ShipmentId { get; set; }
+    public Guid? HouseId { get; set; } // Ocean Import only: the house the update belongs to
 
     public string UpdateText { get; set; } = null!;
 

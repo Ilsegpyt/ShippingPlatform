@@ -503,6 +503,9 @@ namespace CustomsClearance.Infrastructure.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<Guid?>("HouseId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<Guid>("ShipmentId")
                         .HasColumnType("uniqueidentifier");
 
@@ -519,6 +522,8 @@ namespace CustomsClearance.Infrastructure.Migrations
                         .HasColumnType("nvarchar(200)");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("HouseId");
 
                     b.HasIndex("ShipmentId", "UpdatedAtUtc");
 
@@ -740,9 +745,16 @@ namespace CustomsClearance.Infrastructure.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("nvarchar(200)");
 
+                    b.Property<string>("ShipmentType")
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
                     b.Property<string>("ShippingLine")
                         .HasMaxLength(200)
                         .HasColumnType("nvarchar(200)");
+
+                    b.Property<int?>("StorageFreeTime")
+                        .HasColumnType("int");
 
                     b.Property<string>("Terminal")
                         .HasMaxLength(200)
@@ -786,8 +798,210 @@ namespace CustomsClearance.Infrastructure.Migrations
 
                             t.HasCheckConstraint("CK_OceanImportDetails_NumberOfContainers", "[NumberOfContainers] IS NULL OR [NumberOfContainers] BETWEEN 1 AND 10000");
 
+                            t.HasCheckConstraint("CK_OceanImportDetails_ShipmentType", "[ShipmentType] IS NULL OR [ShipmentType] IN ('BackToBack', 'Direct', 'Consolidation', 'Lcl')");
+
+                            t.HasCheckConstraint("CK_OceanImportDetails_StorageFreeTime", "[StorageFreeTime] IS NULL OR [StorageFreeTime] >= 0");
+
                             t.HasCheckConstraint("CK_OceanImportDetails_Track", "[Track] IS NULL OR [Track] IN ('Blue', 'Yellow', 'Green', 'Red', 'GreenImports')");
                         });
+                });
+
+            modelBuilder.Entity("CustomsClearance.Domain.Entities.OceanImportDocsUpdate", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("HouseId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("UpdateText")
+                        .IsRequired()
+                        .HasMaxLength(4000)
+                        .HasColumnType("nvarchar(4000)");
+
+                    b.Property<DateTime>("UpdatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("UpdatedBy")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("HouseId", "UpdatedAtUtc");
+
+                    b.ToTable("OceanImportDocsUpdates", "customs");
+                });
+
+            modelBuilder.Entity("CustomsClearance.Domain.Entities.OceanImportHouse", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("AcidNumber")
+                        .HasMaxLength(19)
+                        .HasColumnType("nvarchar(19)");
+
+                    b.Property<string>("CertificateNumber")
+                        .HasMaxLength(120)
+                        .HasColumnType("nvarchar(120)");
+
+                    b.Property<Guid>("ClientId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Commodity")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<string>("CurrentStage")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<string>("CustomsDeclarations")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<Guid?>("FactoryId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Hbl")
+                        .HasMaxLength(120)
+                        .HasColumnType("nvarchar(120)");
+
+                    b.Property<DateOnly?>("InspectionDate")
+                        .HasColumnType("date");
+
+                    b.Property<bool>("IsDeleted")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(false);
+
+                    b.Property<string>("LatestUpdate")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("MissingDocs")
+                        .HasMaxLength(2000)
+                        .HasColumnType("nvarchar(2000)");
+
+                    b.Property<short>("Ordinal")
+                        .HasColumnType("smallint");
+
+                    b.Property<Guid>("ShipmentId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Track")
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AcidNumber")
+                        .IsUnique()
+                        .HasDatabaseName("UX_OceanImportHouses_AcidNumber")
+                        .HasFilter("[IsDeleted] = 0 AND [AcidNumber] IS NOT NULL AND [AcidNumber] <> ''");
+
+                    b.HasIndex("CertificateNumber");
+
+                    b.HasIndex("ClientId");
+
+                    b.HasIndex("FactoryId");
+
+                    b.HasIndex("Hbl")
+                        .IsUnique()
+                        .HasDatabaseName("UX_OceanImportHouses_Hbl")
+                        .HasFilter("[IsDeleted] = 0 AND [Hbl] IS NOT NULL AND [Hbl] <> ''");
+
+                    b.HasIndex("ShipmentId", "Ordinal")
+                        .IsUnique();
+
+                    b.ToTable("OceanImportHouses", "customs", t =>
+                        {
+                            t.HasCheckConstraint("CK_OceanImportHouses_AcidNumber", "[AcidNumber] IS NULL OR (LEN([AcidNumber]) = 19 AND [AcidNumber] NOT LIKE '%[^0-9]%')");
+
+                            t.HasCheckConstraint("CK_OceanImportHouses_Ordinal", "[Ordinal] >= 1");
+
+                            t.HasCheckConstraint("CK_OceanImportHouses_Track", "[Track] IS NULL OR [Track] IN ('Blue', 'Yellow', 'Green', 'Red', 'GreenImports')");
+                        });
+                });
+
+            modelBuilder.Entity("CustomsClearance.Domain.Entities.OceanImportHouseSupplementary", b =>
+                {
+                    b.Property<Guid>("HouseId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<decimal?>("CiValueUsd")
+                        .HasPrecision(15, 2)
+                        .HasColumnType("decimal(15,2)");
+
+                    b.Property<string>("Invoice")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<string>("ReceivedDocs")
+                        .HasMaxLength(2000)
+                        .HasColumnType("nvarchar(2000)");
+
+                    b.Property<DateOnly?>("ReceivedForm4Date")
+                        .HasColumnType("date");
+
+                    b.Property<string>("Shipper")
+                        .HasMaxLength(300)
+                        .HasColumnType("nvarchar(300)");
+
+                    b.Property<string>("UnreceivedDocs")
+                        .HasMaxLength(2000)
+                        .HasColumnType("nvarchar(2000)");
+
+                    b.HasKey("HouseId");
+
+                    b.ToTable("OceanImportHouseSupplementary", "customs", t =>
+                        {
+                            t.HasCheckConstraint("CK_OceanImportHouseSupplementary_CiValueUsd", "[CiValueUsd] IS NULL OR [CiValueUsd] >= 0");
+                        });
+                });
+
+            modelBuilder.Entity("CustomsClearance.Domain.Entities.OceanImportSupplementary", b =>
+                {
+                    b.Property<Guid>("ShipmentId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateOnly?>("CustomsReleasedDate")
+                        .HasColumnType("date");
+
+                    b.Property<DateOnly?>("CustomsStartDate")
+                        .HasColumnType("date");
+
+                    b.Property<DateOnly?>("DeliverToFactoryDate")
+                        .HasColumnType("date");
+
+                    b.Property<DateOnly?>("DthcPaidDate")
+                        .HasColumnType("date");
+
+                    b.Property<string>("Incoterms")
+                        .HasMaxLength(10)
+                        .HasColumnType("nvarchar(10)");
+
+                    b.Property<string>("Pol")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<DateTime?>("UpdatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("UpdatedBy")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("int");
+
+                    b.HasKey("ShipmentId");
+
+                    b.ToTable("OceanImportSupplementary", "customs");
                 });
 
             modelBuilder.Entity("CustomsClearance.Domain.Entities.CustomsContainer", b =>
@@ -846,6 +1060,11 @@ namespace CustomsClearance.Infrastructure.Migrations
 
             modelBuilder.Entity("CustomsClearance.Domain.Entities.CustomsUpdateLog", b =>
                 {
+                    b.HasOne("CustomsClearance.Domain.Entities.OceanImportHouse", null)
+                        .WithMany("UpdateLogs")
+                        .HasForeignKey("HouseId")
+                        .OnDelete(DeleteBehavior.NoAction);
+
                     b.HasOne("CustomsClearance.Domain.Entities.CustomsShipment", null)
                         .WithMany("UpdateLogs")
                         .HasForeignKey("ShipmentId")
@@ -880,6 +1099,47 @@ namespace CustomsClearance.Infrastructure.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("CustomsClearance.Domain.Entities.OceanImportDocsUpdate", b =>
+                {
+                    b.HasOne("CustomsClearance.Domain.Entities.OceanImportHouse", null)
+                        .WithMany()
+                        .HasForeignKey("HouseId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("CustomsClearance.Domain.Entities.OceanImportHouse", b =>
+                {
+                    b.HasOne("CustomsClearance.Domain.Entities.CustomsClientFactory", null)
+                        .WithMany()
+                        .HasForeignKey("FactoryId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("CustomsClearance.Domain.Entities.CustomsShipment", null)
+                        .WithMany()
+                        .HasForeignKey("ShipmentId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("CustomsClearance.Domain.Entities.OceanImportHouseSupplementary", b =>
+                {
+                    b.HasOne("CustomsClearance.Domain.Entities.OceanImportHouse", null)
+                        .WithOne()
+                        .HasForeignKey("CustomsClearance.Domain.Entities.OceanImportHouseSupplementary", "HouseId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("CustomsClearance.Domain.Entities.OceanImportSupplementary", b =>
+                {
+                    b.HasOne("CustomsClearance.Domain.Entities.CustomsShipment", null)
+                        .WithOne()
+                        .HasForeignKey("CustomsClearance.Domain.Entities.OceanImportSupplementary", "ShipmentId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("CustomsClearance.Domain.Entities.CustomsFinanceApprovalBatch", b =>
                 {
                     b.Navigation("Items");
@@ -910,6 +1170,11 @@ namespace CustomsClearance.Infrastructure.Migrations
 
                     b.Navigation("OceanImportDetails");
 
+                    b.Navigation("UpdateLogs");
+                });
+
+            modelBuilder.Entity("CustomsClearance.Domain.Entities.OceanImportHouse", b =>
+                {
                     b.Navigation("UpdateLogs");
                 });
 #pragma warning restore 612, 618

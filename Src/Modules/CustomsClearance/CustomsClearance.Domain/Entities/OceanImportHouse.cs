@@ -3,8 +3,8 @@ using CustomsClearance.Domain.Enums;
 namespace CustomsClearance.Domain.Entities;
 
 // Shipment type and houses of one Ocean Import shipment.
-// PROTOTYPE: kept in memory only, not mapped in CustomsClearanceDbContext. In the database phase
-// ShipmentType becomes a column on OceanImportDetails and OceanImportHouse becomes a table.
+// The tables exist (OceanImportDetails.ShipmentType, OceanImportHouses), but the application still reads and
+// writes InMemoryOceanImportHouseRepository until the EF repository replaces it.
 public class OceanImportBreakdown
 {
     public Guid ShipmentId { get; set; }
@@ -21,13 +21,17 @@ public class OceanImportHouse
 
     public Guid ShipmentId { get; set; }
 
+    // Mirrors CustomsShipment.IsDeleted so the filtered unique indexes ignore Inactive shipments.
+    public bool IsDeleted { get; set; }
+
     public short Ordinal { get; set; }
 
     public Guid ClientId { get; set; }
 
+    public Guid? FactoryId { get; set; } // Not used by the prototype storage yet; replaces Factory
     public string? Factory { get; set; } // Only for clients that have factories (CustomsClientFactory)
 
-    public string AcidNumber { get; set; } = null!;
+    public string? AcidNumber { get; set; } // Required on create; some older shipments have none
 
     // Table-editable fields. Empty on the first house: its values are the shipment's own columns.
     public string? CertificateNumber { get; set; }

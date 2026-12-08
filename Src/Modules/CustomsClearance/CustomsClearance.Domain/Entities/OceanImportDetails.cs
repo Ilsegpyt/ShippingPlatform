@@ -9,6 +9,8 @@ public class OceanImportDetails
     // Mirrors CustomsShipment.IsDeleted so the filtered unique indexes ignore Inactive shipments.
     public bool IsDeleted { get; set; }
 
+    public OceanImportShipmentType? ShipmentType { get; set; } // Null only on shipments created before types existed
+
     public CustomsClearanceType ClearanceType { get; set; }
 
     public string? AcidNumber { get; set; }
@@ -40,6 +42,7 @@ public class OceanImportDetails
     public DateOnly? InspectionDate { get; set; }
 
     public string? CurrentStage { get; set; }
+    public int? StorageFreeTime { get; set; } // Days
 
     // FCL Customs Suggestions: Pending once the inspection-report stage is reached, then decided from the FCL tab.
     public FclSuggestionStatus FclSuggestionStatus { get; set; } = FclSuggestionStatus.None;
