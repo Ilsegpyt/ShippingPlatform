@@ -32,7 +32,8 @@ public sealed record CustomerOperationOption(
     Guid CustomerId,
     string CompanyName,
     string OwnerName,
-    string OwnerEmail);
+    string OwnerEmail,
+    string? Abbreviation);
 
 
 

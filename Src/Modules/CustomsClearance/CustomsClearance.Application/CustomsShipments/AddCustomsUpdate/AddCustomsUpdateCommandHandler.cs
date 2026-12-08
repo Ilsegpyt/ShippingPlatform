@@ -10,6 +10,7 @@ namespace CustomsClearance.Application.CustomsShipments.AddCustomsUpdate;
 
 public sealed class AddCustomsUpdateCommandHandler(
     ICustomsShipmentRepository customsShipmentRepository,
+    IOceanImportHouseRepository oceanImportHouseRepository,
     ICustomsClearanceUnitOfWork customsClearanceUnitOfWork,
     ICurrentUser currentUser)
     : IRequestHandler<AddCustomsUpdateCommand, Result>
@@ -28,14 +29,36 @@ public sealed class AddCustomsUpdateCommandHandler(
 
         var updateText = cmd.UpdateText.Trim();
 
-        // Append to the history archive and refresh the grid snapshot.
-        customsShipmentRepository.AddUpdateLog(new CustomsUpdateLog
+        var log = new CustomsUpdateLog
         {
             ShipmentId = shipment.Id,
             UpdateText = updateText,
             UpdatedAtUtc = DateTime.UtcNow,
             UpdatedBy = await currentUser.GetUserNameAsync(ct)
-        });
+        };
+
+        if (cmd.HouseId is { } houseId)
+        {
+            var breakdown = await oceanImportHouseRepository.GetByShipmentIdAsync(shipment.Id, ct);
+            var house = breakdown?.Houses.SingleOrDefault(x => x.Id == houseId);
+
+            if (house is null)
+                return Result.Failure("House was not found.");
+
+            // The first house uses the shipment's own history below.
+            if (!house.IsFirst)
+            {
+                log.Id = Guid.NewGuid();
+                house.UpdateLogs = [.. house.UpdateLogs, log];
+                house.LatestUpdate = updateText;
+                await oceanImportHouseRepository.UpdateAsync(breakdown!, ct);
+
+                return Result.Success();
+            }
+        }
+
+        // Append to the history archive and refresh the grid snapshot.
+        customsShipmentRepository.AddUpdateLog(log);
 
         shipment.LatestUpdate = updateText;
 

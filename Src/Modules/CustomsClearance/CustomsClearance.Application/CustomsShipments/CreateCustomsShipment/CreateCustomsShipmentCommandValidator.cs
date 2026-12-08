@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using CustomsClearance.Domain.Enums;
 using FluentValidation;
 
@@ -42,6 +43,32 @@ public sealed class CreateCustomsShipmentCommandValidator
 
                 RuleFor(x => x.OceanImportDetails!.EtaDate)
                     .NotEmpty();
+
+                RuleFor(x => x.OceanImportDetails!.ShipmentType)
+                    .IsInEnum();
+
+                When(x => x.OceanImportDetails!.ShipmentType == OceanImportShipmentType.Consolidation, () =>
+                {
+                    RuleFor(x => x.OceanImportDetails!.Houses)
+                        .Cascade(CascadeMode.Stop)
+                        .Must(houses => houses is { Count: >= 2 and <= 50 })
+                        .WithMessage("Consolidation needs between 2 and 50 houses.")
+                        .Must(houses => houses!.All(h => h is not null && h.ClientId != Guid.Empty))
+                        .WithMessage("Every house needs a client.")
+                        .Must(houses => houses!.All(h => Regex.IsMatch(h.AcidNumber?.Trim() ?? "", @"^\d{19}$")))
+                        .WithMessage("The ACID of every house must contain exactly 19 digits.")
+                        .Must(houses => houses!.Select(h => h.AcidNumber.Trim()).Distinct().Count() == houses!.Count)
+                        .WithMessage("Every house needs its own ACID.")
+                        .Must((x, houses) =>
+                            houses![0].ClientId == x.ClientId &&
+                            houses[0].AcidNumber.Trim() == x.OceanImportDetails!.AcidNumber?.Trim())
+                        .WithMessage("The shipment client and ACID must be those of the first house.");
+                }).Otherwise(() =>
+                {
+                    RuleFor(x => x.OceanImportDetails!.Houses)
+                        .Must(houses => houses is null or { Count: 0 })
+                        .WithMessage("Only Consolidation shipments have several houses.");
+                });
             });
         });
 

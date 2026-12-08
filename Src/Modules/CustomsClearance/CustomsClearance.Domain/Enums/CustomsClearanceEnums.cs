@@ -13,6 +13,15 @@ public enum CustomsShipmentStatus
     Closed = 2
 }
 
+// Ocean Import shipment type. Only Consolidation has more than one house.
+public enum OceanImportShipmentType
+{
+    BackToBack = 1,
+    Direct = 2,
+    Consolidation = 3,
+    Lcl = 4
+}
+
 // Customs clearance regime, shared by Ocean Import and Ocean Export.
 public enum CustomsClearanceType
 {

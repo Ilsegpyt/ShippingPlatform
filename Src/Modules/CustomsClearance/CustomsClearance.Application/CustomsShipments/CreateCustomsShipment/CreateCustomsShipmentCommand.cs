@@ -18,7 +18,16 @@ public sealed record CreateOceanImportDetails(
     CustomsClearanceType ClearanceType,
     string AcidNumber,
     string Mbl,
-    DateOnly EtaDate);
+    DateOnly EtaDate,
+    OceanImportShipmentType ShipmentType,
+    string? Factory,
+    IReadOnlyList<CreateOceanImportHouse>? Houses);
+
+// Consolidation only: one row per house. The first house is also the shipment's ClientId / AcidNumber / Factory.
+public sealed record CreateOceanImportHouse(
+    Guid ClientId,
+    string? Factory,
+    string AcidNumber);
 
 public sealed record CreateOceanExportDetails(
     OceanExportCertificationType CertificationType,

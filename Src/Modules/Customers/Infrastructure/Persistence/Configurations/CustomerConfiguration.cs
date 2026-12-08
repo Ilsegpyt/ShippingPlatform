@@ -13,6 +13,7 @@ public sealed class CustomerConfiguration : IEntityTypeConfiguration<Customer>
 
         builder.Property(c => c.OwnerName).IsRequired().HasMaxLength(200);
         builder.Property(c => c.CompanyName).IsRequired().HasMaxLength(200);
+        builder.Property(c => c.Abbreviation).HasMaxLength(20);
         builder.Property(c => c.OwnerPhone).IsRequired().HasMaxLength(30);
         builder.Property(c => c.OwnerEmail).IsRequired().HasMaxLength(256);
         builder.Property(c => c.Industry).HasMaxLength(200);

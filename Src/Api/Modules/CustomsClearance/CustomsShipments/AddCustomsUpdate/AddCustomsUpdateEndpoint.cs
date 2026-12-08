@@ -23,7 +23,8 @@ public static class AddCustomsUpdateEndpoint
 
                 var command = new AddCustomsUpdateCommand(
                     id,
-                    request.UpdateText);
+                    request.UpdateText,
+                    request.HouseId);
 
                 var result = await sender.Send(command, ct);
 
@@ -35,4 +36,5 @@ public static class AddCustomsUpdateEndpoint
 }
 
 public sealed record AddCustomsUpdateRequest(
-    string UpdateText);
+    string UpdateText,
+    Guid? HouseId = null);

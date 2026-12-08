@@ -11,6 +11,7 @@ using Api.Modules.CustomsClearance.CustomsShipments.GetCustomsShipments;
 using Api.Modules.CustomsClearance.CustomsShipments.GetCustomsUpdateLogs;
 using Api.Modules.CustomsClearance.CustomsShipments.Inactive;
 using Api.Modules.CustomsClearance.CustomsShipments.SoftLock;
+using Api.Modules.CustomsClearance.CustomsShipments.Supplementary;
 using Api.Modules.CustomsClearance.CustomsShipments.UpdateCustomsShipment;
 using Api.Modules.CustomsClearance.Finance;
 
@@ -30,6 +31,8 @@ public static class CustomsClearanceEndpoints
 
         GetCustomsUpdateLogsEndpoint.Map(app);
         AddCustomsUpdateEndpoint.Map(app);
+
+        OceanImportSupplementaryEndpoints.Map(app);
 
         GetCustomsLookupsEndpoint.Map(app);
         GetCustomsFilterOptionsEndpoint.Map(app);

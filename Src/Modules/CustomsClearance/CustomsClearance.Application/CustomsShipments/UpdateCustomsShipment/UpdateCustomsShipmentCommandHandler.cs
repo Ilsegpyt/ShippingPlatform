@@ -12,6 +12,7 @@ namespace CustomsClearance.Application.CustomsShipments.UpdateCustomsShipment;
 
 public sealed class UpdateCustomsShipmentCommandHandler(
     ICustomsShipmentRepository customsShipmentRepository,
+    IOceanImportHouseRepository oceanImportHouseRepository,
     ICustomsClearanceUnitOfWork customsClearanceUnitOfWork,
     ICurrentUser currentUser,
     TimeProvider clock)
@@ -49,9 +50,13 @@ public sealed class UpdateCustomsShipmentCommandHandler(
         shipment.CertificateNumber = certificateNumber;
 
         // ---------- Details ----------
+        var breakdown = shipment.ReportType == ReportType.OceanImport
+            ? await oceanImportHouseRepository.GetByShipmentIdAsync(shipment.Id, ct)
+            : null;
+
         var detailsResult = shipment.ReportType switch
         {
-            ReportType.OceanImport => await UpdateOceanImportAsync(shipment, cmd, ct),
+            ReportType.OceanImport => await UpdateOceanImportAsync(shipment, breakdown, cmd, ct),
             ReportType.OceanExport => UpdateOceanExport(shipment, cmd),
             ReportType.Domestic => UpdateDomesticImport(shipment, cmd),
             _ => Result.Failure("Unknown report type.")
@@ -64,18 +69,96 @@ public sealed class UpdateCustomsShipmentCommandHandler(
         if (shipment.LockedByUserId == currentUser.UserId)
             shipment.ReleaseLock();
 
-        // Ocean import closes automatically once the stage reaches port release.
+        // Ocean import closes automatically once the stage (of every house) reaches port release.
         if (shipment.ReportType == ReportType.OceanImport &&
-            OceanImportStage.ClosesShipment(shipment.OceanImportDetails?.CurrentStage))
+            Stages(shipment, breakdown, cmd).All(OceanImportStage.ClosesShipment))
             await CustomsShipmentClosing.CloseAsync(shipment, currentUser, now, ct);
 
         await customsClearanceUnitOfWork.SaveChangesAsync(ct);
 
+        if (cmd.OceanImportDetails is { } importDetails)
+            await oceanImportHouseRepository.SetStorageFreeTimeAsync(shipment.Id, importDetails.StorageFreeTime, ct);
+
+        if (breakdown is not null && cmd.OceanImportDetails?.Houses is { } houses)
+        {
+            ApplyHouses(breakdown, houses);
+            await oceanImportHouseRepository.UpdateAsync(breakdown, ct);
+        }
+
         return Result.Success();
+    }
+
+    // Current stage of every house as it will be after this save (one stage when there is a single house).
+    private static IEnumerable<string?> Stages(
+        CustomsShipment shipment,
+        OceanImportBreakdown? breakdown,
+        UpdateCustomsShipmentCommand cmd)
+    {
+        var otherHouses =
+            cmd.OceanImportDetails?.Houses?.Select(h => h.CurrentStage) ??
+            breakdown?.Houses.Where(h => !h.IsFirst).Select(h => h.CurrentStage) ??
+            [];
+
+        return otherHouses.Prepend(shipment.OceanImportDetails?.CurrentStage);
+    }
+
+    private static void ApplyHouses(
+        OceanImportBreakdown breakdown,
+        IReadOnlyList<UpdateOceanImportHouse> houses)
+    {
+        foreach (var h in houses)
+        {
+            var house = breakdown.Houses.Single(x => x.Id == h.Id);
+
+            house.CertificateNumber = Clean(h.CertificateNumber);
+            house.Track = Clean(h.Track);
+            house.CustomsDeclarations = Clean(h.CustomsDeclarations);
+            house.Hbl = Clean(h.Hbl);
+            house.Commodity = Clean(h.Commodity);
+            house.MissingDocs = Clean(h.MissingDocs);
+            house.InspectionDate = h.InspectionDate;
+            house.CurrentStage = Clean(h.CurrentStage);
+        }
+    }
+
+    // Shipment type rules: Direct has no HB/L; Consolidation sends all its other houses.
+    private static Result CheckShipmentType(
+        OceanImportBreakdown? breakdown,
+        UpdateOceanImportDetails d)
+    {
+        if (breakdown?.ShipmentType == OceanImportShipmentType.Direct && Clean(d.Hbl) is not null)
+            return Result.Failure("Direct shipments have no HB/L.");
+
+        if (breakdown?.ShipmentType != OceanImportShipmentType.Consolidation)
+            return d.Houses is { Count: > 0 }
+                ? Result.Failure("Only Consolidation shipments have several houses.")
+                : Result.Success();
+
+        var otherIds = breakdown.Houses.Where(h => !h.IsFirst).Select(h => h.Id).Order();
+
+        return d.Houses is null || d.Houses.Select(h => h.Id).Order().SequenceEqual(otherIds)
+            ? Result.Success()
+            : Result.Failure("The houses do not match this shipment. Refresh and try again.");
+    }
+
+    // Saved shipments (first house) and every other house. Inactive shipments do not block reuse.
+    private async Task<bool> HblExistsAsync(string hbl, Guid shipmentId, CancellationToken ct)
+    {
+        if (await customsShipmentRepository.HblExistsAsync(hbl, shipmentId, ct))
+            return true;
+
+        foreach (var id in await oceanImportHouseRepository.GetShipmentIdsByHblAsync(hbl, ct))
+        {
+            if (id != shipmentId && await customsShipmentRepository.ExistsAsync(id, ct))
+                return true;
+        }
+
+        return false;
     }
 
     private async Task<Result> UpdateOceanImportAsync(
         CustomsShipment shipment,
+        OceanImportBreakdown? breakdown,
         UpdateCustomsShipmentCommand cmd,
         CancellationToken ct)
     {
@@ -88,10 +171,23 @@ public sealed class UpdateCustomsShipmentCommandHandler(
 
         var details = shipment.OceanImportDetails!;
 
+        var typeResult = CheckShipmentType(breakdown, d);
+        if (typeResult.IsFailure)
+            return typeResult;
+
         var hbl = Clean(d.Hbl);
-        if (hbl is not null &&
-            await customsShipmentRepository.HblExistsAsync(hbl, shipment.Id, ct))
-            return Result.Failure("HB/L already exists in Ocean import.");
+        var hbls = (d.Houses ?? []).Select(h => Clean(h.Hbl)).Prepend(hbl).OfType<string>().ToList();
+
+        if (hbls.Distinct(StringComparer.OrdinalIgnoreCase).Count() != hbls.Count)
+            return Result.Failure("Every house needs its own HB/L.");
+
+        foreach (var value in hbls)
+        {
+            if (await HblExistsAsync(value, shipment.Id, ct))
+                return Result.Failure(hbls.Count > 1
+                    ? $"HB/L {value} already exists in Ocean import."
+                    : "HB/L already exists in Ocean import.");
+        }
 
         var containersResult = ApplyContainers(
             shipment,
@@ -127,7 +223,7 @@ public sealed class UpdateCustomsShipmentCommandHandler(
 
         // FCL Customs Suggestions trigger: None -> Pending only (Pending / Approved / Dismissed never re-trigger).
         if (details.FclSuggestionStatus == FclSuggestionStatus.None &&
-            OceanImportStage.SuggestsFcl(details.CurrentStage))
+            Stages(shipment, breakdown, cmd).All(OceanImportStage.SuggestsFcl))
         {
             details.FclSuggestionStatus = FclSuggestionStatus.Pending;
             details.FclSuggestedAtUtc = clock.GetUtcNow().UtcDateTime;

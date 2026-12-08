@@ -15,7 +15,8 @@ public static class GetCustomsUpdateLogsEndpoint
                 Guid id,
                 ISender sender,
                 HttpContext http,
-                CancellationToken ct) =>
+                CancellationToken ct,
+                Guid? houseId = null) =>
             {
                 if (await CustomsReportAccess.ForbidIfShipmentNotAllowedAsync(http, sender, id, ct) is { } forbidden)
                     return forbidden;
@@ -24,7 +25,7 @@ public static class GetCustomsUpdateLogsEndpoint
                     return notOwned;
 
                 var result = await sender.Send(
-                    new GetCustomsUpdateLogsQuery(id),
+                    new GetCustomsUpdateLogsQuery(id, houseId),
                     ct);
 
                 return result.IsSuccess

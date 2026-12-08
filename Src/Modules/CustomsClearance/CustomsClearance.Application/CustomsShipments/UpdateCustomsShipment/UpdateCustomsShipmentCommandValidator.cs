@@ -75,6 +75,10 @@ public sealed class UpdateCustomsShipmentCommandValidator
                 .GreaterThanOrEqualTo(0)
                 .When(x => x.OceanImportDetails!.FreeTime is not null);
 
+            RuleFor(x => x.OceanImportDetails!.StorageFreeTime)
+                .GreaterThanOrEqualTo(0)
+                .When(x => x.OceanImportDetails!.StorageFreeTime is not null);
+
             // Alert 2: the user enters DateOfFreeTimeEnd by hand; it must equal AtaDate + (FreeTime - 1) days.
             RuleFor(x => x.OceanImportDetails!.DateOfFreeTimeEnd)
                 .Custom((end, ctx) =>
@@ -111,6 +115,12 @@ public sealed class UpdateCustomsShipmentCommandValidator
                             $"D/O date cannot be before the ATA date ({d.AtaDate.Value:yyyy-MM-dd}).");
                 });
 
+            // Once the vessel has arrived, the D/O date cannot be saved without the free time.
+            RuleFor(x => x.OceanImportDetails!.FreeTime)
+                .NotNull()
+                .When(x => x.OceanImportDetails!.DoDate is not null && x.OceanImportDetails.AtaDate is not null)
+                .WithMessage("Enter the free time to save the D/O date.");
+
             RuleFor(x => x.OceanImportDetails!.MissingDocs)
                 .MaximumLength(2000);
 
@@ -126,6 +136,29 @@ public sealed class UpdateCustomsShipmentCommandValidator
 
             RuleFor(x => x.OceanImportDetails!.CurrentStage)
                 .MaximumLength(200);
+
+            // Same rules as the shipment's own fields above, per house.
+            RuleForEach(x => x.OceanImportDetails!.Houses)
+                .NotNull()
+                .ChildRules(house =>
+                {
+                    house.RuleFor(h => h.CertificateNumber).MaximumLength(120);
+                    house.RuleFor(h => h.Hbl).MaximumLength(120);
+                    house.RuleFor(h => h.CustomsDeclarations).MaximumLength(500);
+                    house.RuleFor(h => h.Commodity).MaximumLength(500);
+                    house.RuleFor(h => h.MissingDocs).MaximumLength(2000);
+                    house.RuleFor(h => h.CurrentStage).MaximumLength(200);
+
+                    house.RuleFor(h => h.Track)
+                        .Must(track => OceanImportTrack.IsValid(track!.Trim()))
+                        .When(h => !string.IsNullOrWhiteSpace(h.Track))
+                        .WithMessage("Track must be Blue, Yellow, Green, Red or GreenImports.");
+
+                    house.RuleFor(h => h.InspectionDate)
+                        .Null()
+                        .When(h => !OceanImportTrack.AllowsInspection(h.Track?.Trim()))
+                        .WithMessage("Inspection date is allowed only when the track is Red or Green imports. Clear it or change the track.");
+                });
         });
 
         // ---------- Ocean Export ----------

@@ -5,5 +5,6 @@ namespace CustomsClearance.Application.CustomsShipments.AddCustomsUpdate;
 
 public sealed record AddCustomsUpdateCommand(
     Guid ShipmentId,
-    string UpdateText)
+    string UpdateText,
+    Guid? HouseId = null) // Consolidation: the house this update is about
     : IRequest<Result>;

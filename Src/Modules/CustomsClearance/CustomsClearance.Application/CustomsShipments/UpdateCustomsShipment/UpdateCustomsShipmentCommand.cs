@@ -40,7 +40,21 @@ public sealed record UpdateOceanImportDetails(
     DateOnly? InspectionDate,
     string? CurrentStage,
     // Editable after create (Ocean import only). Null = keep the current value.
-    CustomsClearanceType? ClearanceType = null);
+    CustomsClearanceType? ClearanceType = null,
+    // Consolidation only: every house after the first (the first one is the fields above). Null = keep them.
+    IReadOnlyList<UpdateOceanImportHouse>? Houses = null,
+    int? StorageFreeTime = null); // Days, once per shipment
+
+public sealed record UpdateOceanImportHouse(
+    Guid Id,
+    string? CertificateNumber,
+    string? Track,
+    string? CustomsDeclarations,
+    string? Hbl,
+    string? Commodity,
+    string? MissingDocs,
+    DateOnly? InspectionDate,
+    string? CurrentStage);
 
 public sealed record UpdateOceanExportDetails(
     string? CustomsArea,

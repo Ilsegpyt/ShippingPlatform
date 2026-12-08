@@ -17,6 +17,7 @@ public class CustomsClearanceDbContext : DbContext, ICustomsClearanceUnitOfWork
     public DbSet<DomesticImportDetails> DomesticImportDetails => Set<DomesticImportDetails>();
     public DbSet<CustomsContainer> CustomsContainers => Set<CustomsContainer>();
     public DbSet<CustomsUpdateLog> CustomsUpdateLogs => Set<CustomsUpdateLog>();
+    public DbSet<CustomsClientFactory> CustomsClientFactories => Set<CustomsClientFactory>();
     public DbSet<CustomsFinanceRequest> CustomsFinanceRequests => Set<CustomsFinanceRequest>();
     public DbSet<CustomsFinanceRequestItem> CustomsFinanceRequestItems => Set<CustomsFinanceRequestItem>();
     public DbSet<CustomsFinanceExtraAmount> CustomsFinanceExtraAmounts => Set<CustomsFinanceExtraAmount>();

@@ -7,6 +7,7 @@ public sealed class Customer : AggregateRoot<Guid>, ISoftDeletable
 {
     public string OwnerName { get; private set; } = null!;
     public string CompanyName { get; private set; } = null!;
+    public string? Abbreviation { get; private set; } // Short name staff search by, e.g. MEE
     public string OwnerPhone { get; private set; } = null!;
     public string OwnerEmail { get; private set; } = null!;
     public string? Industry { get; private set; }

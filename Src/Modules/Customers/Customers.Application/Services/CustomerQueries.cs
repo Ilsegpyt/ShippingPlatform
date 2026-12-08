@@ -118,7 +118,8 @@ internal sealed class CustomerQueries(ICustomerRepository repository) : ICustome
                 customer.Id,
                 customer.CompanyName,
                 customer.OwnerName,
-                customer.OwnerEmail))
+                customer.OwnerEmail,
+                customer.Abbreviation))
             .ToList();
     }
 

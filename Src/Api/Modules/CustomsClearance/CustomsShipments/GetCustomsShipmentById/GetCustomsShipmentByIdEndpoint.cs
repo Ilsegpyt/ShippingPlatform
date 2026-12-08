@@ -1,7 +1,11 @@
+using System.Text.Json;
 using CustomsClearance.Application.CustomsShipments.GetCustomsShipmentById;
+using CustomsClearance.Application.CustomsShipments.Houses;
 using Identity.Domain.ValueObjects;
 using Identity.Infrastructure.Authorization;
 using MediatR;
+using Microsoft.Extensions.Options;
+using HttpJsonOptions = Microsoft.AspNetCore.Http.Json.JsonOptions;
 
 namespace Api.Modules.CustomsClearance.CustomsShipments.GetCustomsShipmentById;
 
@@ -14,6 +18,7 @@ public static class GetCustomsShipmentByIdEndpoint
             async (
                 Guid id,
                 ISender sender,
+                IOptions<HttpJsonOptions> jsonOptions,
                 HttpContext http,
                 CancellationToken ct) =>
             {
@@ -27,9 +32,14 @@ public static class GetCustomsShipmentByIdEndpoint
                     new GetCustomsShipmentByIdQuery(id),
                     ct);
 
-                return result.IsSuccess
-                    ? Results.Ok(result.Value)
-                    : Results.NotFound(result.Error);
+                if (!result.IsSuccess)
+                    return Results.NotFound(result.Error);
+
+                var options = jsonOptions.Value.SerializerOptions;
+                var breakdowns = await sender.Send(new GetOceanImportBreakdownsQuery([result.Value]), ct);
+
+                return Results.Ok(JsonSerializer.SerializeToNode(result.Value, options)!.AsObject()
+                    .AddBreakdown(breakdowns.GetValueOrDefault(id), options));
             }).RequirePermission(PermissionCatalog.CustomsShipmentsView);
     }
 }

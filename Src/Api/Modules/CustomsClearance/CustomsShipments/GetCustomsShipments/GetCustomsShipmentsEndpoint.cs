@@ -3,6 +3,7 @@ using System.Text.Json.Nodes;
 using BuildingBlocks.Application;
 using CustomsClearance.Application.CustomsShipments.Alerts;
 using CustomsClearance.Application.CustomsShipments.GetCustomsShipments;
+using CustomsClearance.Application.CustomsShipments.Houses;
 using CustomsClearance.Application.CustomsShipments.Inactive;
 using CustomsClearance.Domain.Enums;
 using Identity.Domain.ValueObjects;
@@ -93,14 +94,17 @@ public static class GetCustomsShipmentsEndpoint
                 if (!result.IsSuccess)
                     return Results.BadRequest(result.Error);
 
-                // Same shipment JSON as before, plus an "alerts" field on every row.
+                // Same shipment JSON as before, plus "alerts", "shipmentType", "factory" and "houses" on every row.
                 var page = result.Value;
+                var breakdowns = await sender.Send(
+                    new GetOceanImportBreakdownsQuery(page.Items.Select(x => x.Shipment).ToList()),
+                    ct);
                 var items = page.Items
                     .Select(item =>
                     {
                         var row = JsonSerializer.SerializeToNode(item.Shipment, options)!.AsObject();
                         row["alerts"] = JsonSerializer.SerializeToNode(item.Alerts, options);
-                        return row;
+                        return row.AddBreakdown(breakdowns.GetValueOrDefault(item.Shipment.Id), options);
                     })
                     .ToList();
 
