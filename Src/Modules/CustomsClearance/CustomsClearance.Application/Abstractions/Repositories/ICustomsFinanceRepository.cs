@@ -28,7 +28,7 @@ public interface ICustomsFinanceRepository
         CustomsFinanceKind kind,
         CancellationToken ct = default);
 
-    // Shipments / houses of Open Ocean Import shipments only (inactive ones are hidden).
+    // Open Ocean Import shipments / houses, plus Closed ones whose approved request is not in History yet (inactive ones are hidden).
     Task<IReadOnlyList<CustomsFinanceTarget>> GetOpenTargetsAsync(
         IReadOnlyCollection<Guid> ids,
         CustomsFinanceKind kind,

@@ -4,7 +4,8 @@ using CustomsClearance.Domain.Enums;
 
 namespace CustomsClearance.Application.CustomsShipments.Finance;
 
-// Customs Finance screen: Open Ocean Import shipments only, all day comparisons in Cairo time.
+// Customs Finance screen: Open Ocean Import shipments, all day comparisons in Cairo time. After a shipment closes, a
+// request that reached Approved Requests stays until it goes to History (see CustomsFinanceRepository.ActiveRows).
 // Arrival is one request per shipment. Release is one request per house: each house joins, is approved, deferred and
 // leaves into History on its own. A finance "id" is therefore the shipment id for Arrival and the house id for Release.
 //
@@ -190,7 +191,8 @@ public sealed record CustomsFinanceTarget(
     string Mbl,
     string? ShippingLine,
     DateOnly EtaDate,
-    DateOnly? AtaDate);
+    DateOnly? AtaDate,
+    bool IsClosed);
 
 public sealed record CustomsFinanceHouse(Guid Id, Guid ShipmentId, short Ordinal, Guid ClientId);
 

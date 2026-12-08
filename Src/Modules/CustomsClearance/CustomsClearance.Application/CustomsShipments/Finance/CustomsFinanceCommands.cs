@@ -365,8 +365,10 @@ public sealed class ExcludeCustomsFinanceCommandHandler(
             request.ReturnedAtUtc = now;
             request.ReturnedByName = userName;
         }
-        else if (request.Status != CustomsFinanceStatus.Deferred || request.DeferredUntilDate <= CustomsCairoTime.Today(clock))
+        else if (!target.IsClosed &&
+                 (request.Status != CustomsFinanceStatus.Deferred || request.DeferredUntilDate <= CustomsCairoTime.Today(clock)))
         {
+            // A Closed shipment keeps the mark: it is what keeps the request on the lists.
             // Deferred from the Finance Request list by its owner: the alert is handled.
             // (Still excluded = a repeated exclude from a stale screen; the alert stays.)
             request.ReturnedAtUtc = null;

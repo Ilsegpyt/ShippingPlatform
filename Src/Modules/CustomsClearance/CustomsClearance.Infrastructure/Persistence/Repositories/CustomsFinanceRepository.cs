@@ -88,7 +88,7 @@ public sealed class CustomsFinanceRepository(CustomsClearanceDbContext dbContext
         IReadOnlyCollection<Guid> ids,
         CustomsFinanceKind kind,
         CancellationToken ct = default) =>
-        await OpenRows(kind)
+        await ActiveRows(kind)
             .Where(x => ids.Contains(x.Id))
             .Select(x => new CustomsFinanceTarget(
                 x.Id,
@@ -99,7 +99,8 @@ public sealed class CustomsFinanceRepository(CustomsClearanceDbContext dbContext
                 x.Mbl,
                 x.ShippingLine,
                 x.EtaDate,
-                x.AtaDate))
+                x.AtaDate,
+                x.Shipment.Status == CustomsShipmentStatus.Closed))
             .ToListAsync(ct);
 
     public async Task<CustomsFinanceTarget?> GetOpenTargetAsync(
@@ -347,14 +348,23 @@ public sealed class CustomsFinanceRepository(CustomsClearanceDbContext dbContext
         CancellationToken ct = default) =>
         ForTab(kind, tab, today).CountAsync(x => x.Finance != null && x.Finance.ReturnedAtUtc != null, ct);
 
-    // Open Ocean Import only (inactive shipments are hidden by the global query filter), with the finance request of
-    // this kind, if any: one row per shipment for Arrival, one row per house for Release.
-    private IQueryable<Source> OpenRows(CustomsFinanceKind kind)
+    // Ocean Import rows finance can work on (inactive shipments are hidden by the global query filter), with the finance
+    // request of this kind, if any: one row per shipment for Arrival, one row per house for Release.
+    // A Closed shipment keeps only a request that reached Approved Requests (or was excluded from there) and is not in
+    // History yet, so closing never hides a request that still needs a decision.
+    private IQueryable<Source> ActiveRows(CustomsFinanceKind kind) =>
+        Rows(kind).Where(x =>
+            x.Shipment.Status == CustomsShipmentStatus.Open ||
+            (x.Shipment.Status == CustomsShipmentStatus.Closed && x.Finance != null &&
+             (x.Finance.Status == CustomsFinanceStatus.Approved ||
+              (x.Finance.ReturnedAtUtc != null && x.Finance.Status != CustomsFinanceStatus.Disbursed))));
+
+    private IQueryable<Source> Rows(CustomsFinanceKind kind)
     {
         var finances = dbContext.CustomsFinanceRequests.AsNoTracking().Where(f => f.Kind == kind);
         var shipments = dbContext.CustomsShipments
             .AsNoTracking()
-            .Where(s => s.ReportType == ReportType.OceanImport && s.Status == CustomsShipmentStatus.Open);
+            .Where(s => s.ReportType == ReportType.OceanImport);
 
         return kind == CustomsFinanceKind.Release
             ? from s in shipments
@@ -397,7 +407,9 @@ public sealed class CustomsFinanceRepository(CustomsClearanceDbContext dbContext
 
     private IQueryable<Source> ForTab(CustomsFinanceKind kind, CustomsFinanceTab tab, DateOnly today)
     {
-        var query = OpenRows(kind);
+        var query = ActiveRows(kind);
+        if (tab == CustomsFinanceTab.Forecast)
+            query = query.Where(x => x.Shipment.Status == CustomsShipmentStatus.Open);
 
         // Approved / Excluded are the same for both kinds.
         switch (tab)
