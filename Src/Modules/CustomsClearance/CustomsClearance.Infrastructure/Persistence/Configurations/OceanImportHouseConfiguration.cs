@@ -71,7 +71,7 @@ public class OceanImportHouseConfiguration
             .HasDatabaseName("UX_OceanImportHouses_Hbl")
             .HasFilter("[IsDeleted] = 0 AND [Hbl] IS NOT NULL AND [Hbl] <> ''");
 
-        // Not unique: a certificate may repeat, only not together with the same shipment number (checked in code).
+        // Not unique: a certificate may repeat in another shipment, not between the houses of one (checked in code).
         builder.HasIndex(x => x.CertificateNumber);
 
         builder.HasIndex(x => x.ClientId);

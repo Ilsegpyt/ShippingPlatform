@@ -73,7 +73,8 @@ public sealed class GetOceanImportSupplementaryQueryHandler(
 
         return Result.Success(new OceanImportSupplementaryDto(
             shipment.Id, saved.Version, saved.UpdatedAtUtc, saved.UpdatedBy, saved.Incoterms, saved.Pol,
-            saved.CustomsStartDate, saved.CustomsReleasedDate, saved.TotalCustomsDays, saved.DeliverToFactoryDate,
+            saved.CustomsStartDate, saved.CustomsReleasedDate,
+            saved.TotalCustomsDays(shipment.OceanImportDetails?.AtaDate), saved.DeliverToFactoryDate,
             saved.DthcPaidDate, houses));
     }
 }

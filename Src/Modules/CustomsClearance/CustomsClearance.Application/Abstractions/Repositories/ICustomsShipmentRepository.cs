@@ -134,13 +134,6 @@ public interface ICustomsShipmentRepository
         Guid? excludeId = null,
         CancellationToken ct = default);
 
-    // Ocean Import: the first of these certificates that an active shipment with the same shipment # already has.
-    Task<string?> FindCertificateWithShipmentNumberAsync(
-        string shipmentNumber,
-        IReadOnlyCollection<string> certificateNumbers,
-        Guid excludeShipmentId,
-        CancellationToken ct = default);
-
     // The first of these ACID numbers / HB/Ls used by a house of an active shipment.
     Task<string?> FindExistingAcidNumberAsync(
         IReadOnlyCollection<string> acidNumbers,

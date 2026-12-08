@@ -38,12 +38,21 @@ public sealed class UpdateCustomsShipmentCommandHandler(
         var shipmentNumber = Clean(cmd.ShipmentNumber);
         var certificateNumber = Clean(cmd.CertificateNumber);
 
-        var numbersError = shipment.ReportType == ReportType.OceanImport
-            ? await OceanImportNumbersErrorAsync(shipment, shipmentNumber, certificateNumber, cmd, ct)
-            : await NumbersErrorAsync(shipment, shipmentNumber, certificateNumber, ct);
+        if (shipmentNumber is not null &&
+            await customsShipmentRepository.ShipmentNumberExistsAsync(shipment.ReportType, shipmentNumber, shipment.Id, ct))
+            return Result.Failure("Shipment # already exists in this report.");
 
-        if (numbersError is not null)
-            return Result.Failure(numbersError);
+        if (shipment.ReportType == ReportType.OceanImport)
+        {
+            if (shipmentNumber is not null &&
+                RepeatedCertificate(shipment, certificateNumber, cmd) is { } repeated)
+                return Result.Failure($"Certificate # {repeated} is repeated in this shipment.");
+        }
+        else if (certificateNumber is not null &&
+                 await customsShipmentRepository.CertificateNumberExistsAsync(shipment.ReportType, certificateNumber, shipment.Id, ct))
+        {
+            return Result.Failure("Certificate # already exists in this report.");
+        }
 
         shipment.ShipmentNumber = shipmentNumber;
 
@@ -81,50 +90,22 @@ public sealed class UpdateCustomsShipmentCommandHandler(
         return Result.Success();
     }
 
-    private async Task<string?> NumbersErrorAsync(
+    // Ocean Import: a certificate # may repeat in another shipment, but not with the same shipment #,
+    // so the houses of one shipment never share it.
+    private static string? RepeatedCertificate(
         CustomsShipment shipment,
-        string? shipmentNumber,
         string? certificateNumber,
-        CancellationToken ct)
-    {
-        if (shipmentNumber is not null &&
-            await customsShipmentRepository.ShipmentNumberExistsAsync(shipment.ReportType, shipmentNumber, shipment.Id, ct))
-            return "Shipment # already exists in this report.";
-
-        if (certificateNumber is not null &&
-            await customsShipmentRepository.CertificateNumberExistsAsync(shipment.ReportType, certificateNumber, shipment.Id, ct))
-            return "Certificate # already exists in this report.";
-
-        return null;
-    }
-
-    // Ocean Import: each number may repeat, but not both together. A blank shipment # or certificate # never counts.
-    private async Task<string?> OceanImportNumbersErrorAsync(
-        CustomsShipment shipment,
-        string? shipmentNumber,
-        string? certificateNumber,
-        UpdateCustomsShipmentCommand cmd,
-        CancellationToken ct)
+        UpdateCustomsShipmentCommand cmd)
     {
         var otherCertificates =
             cmd.OceanImportDetails?.Houses?.Select(h => Clean(h.CertificateNumber)) ??
             shipment.Houses.Where(h => !h.IsFirst).Select(h => h.CertificateNumber);
 
-        var certificates = otherCertificates.Prepend(certificateNumber).OfType<string>().ToList();
-
-        if (shipmentNumber is null || certificates.Count == 0)
-            return null;
-
-        var repeated =
-            certificates
-                .GroupBy(x => x, StringComparer.OrdinalIgnoreCase)
-                .FirstOrDefault(g => g.Count() > 1)?.Key ??
-            await customsShipmentRepository.FindCertificateWithShipmentNumberAsync(
-                shipmentNumber, certificates, shipment.Id, ct);
-
-        return repeated is null
-            ? null
-            : $"Shipment # {shipmentNumber} with certificate # {repeated} already exists in Ocean import.";
+        return otherCertificates
+            .Prepend(certificateNumber)
+            .OfType<string>()
+            .GroupBy(x => x, StringComparer.OrdinalIgnoreCase)
+            .FirstOrDefault(g => g.Count() > 1)?.Key;
     }
 
     private static void ApplyHouses(

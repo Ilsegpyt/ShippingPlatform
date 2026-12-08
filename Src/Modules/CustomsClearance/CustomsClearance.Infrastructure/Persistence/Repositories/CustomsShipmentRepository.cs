@@ -484,22 +484,6 @@ public sealed class CustomsShipmentRepository(CustomsClearanceDbContext dbContex
                 ct);
     }
 
-    public async Task<string?> FindCertificateWithShipmentNumberAsync(
-        string shipmentNumber,
-        IReadOnlyCollection<string> certificateNumbers,
-        Guid excludeShipmentId,
-        CancellationToken ct = default)
-    {
-        return await (
-                from h in dbContext.OceanImportHouses
-                join s in dbContext.CustomsShipments on h.ShipmentId equals s.Id
-                where certificateNumbers.Contains(h.CertificateNumber!) &&
-                      s.ShipmentNumber == shipmentNumber &&
-                      s.Id != excludeShipmentId
-                select h.CertificateNumber)
-            .FirstOrDefaultAsync(ct);
-    }
-
     public async Task<string?> FindExistingAcidNumberAsync(
         IReadOnlyCollection<string> acidNumbers,
         CancellationToken ct = default)

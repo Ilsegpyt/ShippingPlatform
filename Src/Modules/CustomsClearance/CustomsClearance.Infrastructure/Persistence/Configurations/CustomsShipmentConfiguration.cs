@@ -102,12 +102,11 @@ public class CustomsShipmentConfiguration
         builder.HasQueryFilter(x => !x.IsDeleted);
 
         // Unique per report among active shipments (Open & Closed), blanks allowed; inactive ones free the number.
-        // Ocean Import is excluded: there only shipment # + certificate # together must not repeat (checked in code,
-        // because the certificate belongs to the house).
+        // The certificate # of Ocean Import is excluded: it belongs to the house and may repeat in another shipment.
         builder.HasIndex(x => new { x.ReportType, x.ShipmentNumber })
             .IsUnique()
             .HasDatabaseName("UX_CustomsShipments_ReportType_ShipmentNumber")
-            .HasFilter("[IsDeleted] = 0 AND [ReportType] <> 'OceanImport' AND [ShipmentNumber] IS NOT NULL AND [ShipmentNumber] <> ''");
+            .HasFilter("[IsDeleted] = 0 AND [ShipmentNumber] IS NOT NULL AND [ShipmentNumber] <> ''");
 
         builder.HasIndex(x => new { x.ReportType, x.CertificateNumber })
             .IsUnique()

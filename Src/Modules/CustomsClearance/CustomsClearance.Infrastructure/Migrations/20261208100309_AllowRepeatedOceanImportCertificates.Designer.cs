@@ -12,8 +12,8 @@ using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 namespace CustomsClearance.Infrastructure.Migrations
 {
     [DbContext(typeof(CustomsClearanceDbContext))]
-    [Migration("20261208091309_AllowRepeatedOceanImportNumbers")]
-    partial class AllowRepeatedOceanImportNumbers
+    [Migration("20261208100309_AllowRepeatedOceanImportCertificates")]
+    partial class AllowRepeatedOceanImportCertificates
     {
         /// <inheritdoc />
         protected override void BuildTargetModel(ModelBuilder modelBuilder)
@@ -479,7 +479,7 @@ namespace CustomsClearance.Infrastructure.Migrations
                     b.HasIndex("ReportType", "ShipmentNumber")
                         .IsUnique()
                         .HasDatabaseName("UX_CustomsShipments_ReportType_ShipmentNumber")
-                        .HasFilter("[IsDeleted] = 0 AND [ReportType] <> 'OceanImport' AND [ShipmentNumber] IS NOT NULL AND [ShipmentNumber] <> ''");
+                        .HasFilter("[IsDeleted] = 0 AND [ShipmentNumber] IS NOT NULL AND [ShipmentNumber] <> ''");
 
                     b.HasIndex("IsDeleted", "ReportType", "DeletedAtUtc")
                         .IsDescending(false, false, true)

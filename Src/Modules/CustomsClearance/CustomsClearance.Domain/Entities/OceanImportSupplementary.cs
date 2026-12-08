@@ -20,9 +20,10 @@ public class OceanImportSupplementary
     public DateTime? UpdatedAtUtc { get; set; }
     public string? UpdatedBy { get; set; }
 
-    public int? TotalCustomsDays =>
-        CustomsReleasedDate is { } released && CustomsStartDate is { } start
-            ? released.DayNumber - start.DayNumber
+    // From the shipment's ATA date to the released date, the ATA day included; blank until both are known.
+    public int? TotalCustomsDays(DateOnly? ataDate) =>
+        ataDate is { } ata && CustomsReleasedDate is { } released && released >= ata
+            ? released.DayNumber - ata.DayNumber + 1
             : null;
 }
 
