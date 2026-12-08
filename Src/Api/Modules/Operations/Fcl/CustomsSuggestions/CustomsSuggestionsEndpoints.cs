@@ -6,6 +6,7 @@ using MediatR;
 using Operations.Application.Abstractions;
 using Operations.Application.Operations.CreateOperation;
 using Operations.Application.Operations.UpdateImport;
+using Operations.Domain.Common;
 using Operations.Domain.Enums;
 
 namespace Api.Modules.Operations.Fcl.CustomsSuggestions;
@@ -15,6 +16,8 @@ namespace Api.Modules.Operations.Fcl.CustomsSuggestions;
 public static class CustomsSuggestionsEndpoints
 {
     private const string Route = "/api/operations/fcl/customs-suggestions";
+
+    private const int MaxCertificateLength = 80; // Operations.CertificateNumber column
 
     public static void Map(IEndpointRouteBuilder app)
     {
@@ -27,7 +30,7 @@ public static class CustomsSuggestionsEndpoints
             if (result.IsFailure)
                 return Results.BadRequest(new { Error = result.Error });
 
-            var clientIds = result.Value.Select(x => x.ClientId).Distinct().ToList();
+            var clientIds = result.Value.SelectMany(x => x.Houses).Select(h => h.ClientId).Distinct().ToList();
             var clients = clientIds.Count == 0
                 ? new Dictionary<Guid, string>()
                 : (await customerQueries.GetByIdsAsync(clientIds, ct))
@@ -51,7 +54,17 @@ public static class CustomsSuggestionsEndpoints
                 x.AtaDate,
                 x.DateOfFreeTimeEnd,
                 x.InspectionDate,
-                x.SuggestedAtUtc)).ToList();
+                x.SuggestedAtUtc,
+                x.ShipmentType?.ToString(),
+                x.Houses.Select(h => new CustomsSuggestionHouseResponse(
+                    h.Ordinal,
+                    h.ClientId,
+                    clients.GetValueOrDefault(h.ClientId),
+                    h.Factory,
+                    h.AcidNumber,
+                    h.CertificateNumber,
+                    h.CurrentStage,
+                    h.Ready)).ToList())).ToList();
 
             return Results.Ok(new { items, totalCount = items.Count });
         })
@@ -79,6 +92,14 @@ public static class CustomsSuggestionsEndpoints
             var suggestion = await sender.Send(new GetPendingCustomsFclSuggestionQuery(shipmentId), ct);
             if (suggestion.IsFailure)
                 return Results.BadRequest(new { Error = suggestion.Error });
+
+            // A shipment with several houses goes to FCL under one of its own clients.
+            var houses = suggestion.Value.Houses;
+            if (houses.Count > 1 && houses.All(h => h.ClientId != request.ClientId))
+                return Results.BadRequest(new { Error = "Choose one of the clients of this shipment." });
+
+            if (IdentifierNormalizer.Normalize(request.CertificateNumber)?.Length > MaxCertificateLength)
+                return Results.BadRequest(new { Error = $"Certificate # cannot exceed {MaxCertificateLength} characters in FCL." });
 
             // Per-container types / numbers (merged = one type repeated, split = one row per container).
             var containers = request.Containers ?? [];
@@ -233,7 +254,19 @@ public sealed record CustomsSuggestionResponse(
     DateOnly? AtaDate,
     DateOnly? DateOfFreeTimeEnd,
     DateOnly? InspectionDate,
-    DateTime? SuggestedAtUtc);
+    DateTime? SuggestedAtUtc,
+    string? ShipmentType,
+    IReadOnlyList<CustomsSuggestionHouseResponse> Houses);
+
+public sealed record CustomsSuggestionHouseResponse(
+    short Ordinal,
+    Guid ClientId,
+    string? ClientName,
+    string? Factory,
+    string? AcidNumber,
+    string? CertificateNumber,
+    string? CurrentStage,
+    bool Ready);
 
 public sealed record ApproveCustomsSuggestionRequest(
     Guid ClientId,

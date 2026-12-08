@@ -118,8 +118,11 @@ public sealed class GetCustomsFinanceHistoryQueryHandler(
             size,
             ct);
 
+        var clientIds = await customsFinanceRepository.GetHouseClientIdsAsync(
+            batches.SelectMany(b => b.Items).Select(i => i.ShipmentId).Distinct().ToList(), ct);
+
         var items = batches
-            .Select(CustomsFinanceBatchMapping.ToDto)
+            .Select(b => CustomsFinanceBatchMapping.ToDto(b, clientIds))
             .ToList();
 
         var activeExtras = items

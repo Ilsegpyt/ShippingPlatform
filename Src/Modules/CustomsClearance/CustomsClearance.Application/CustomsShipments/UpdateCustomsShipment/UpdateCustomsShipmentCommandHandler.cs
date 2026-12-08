@@ -237,9 +237,10 @@ public sealed class UpdateCustomsShipmentCommandHandler(
         if (d.Houses is not null)
             ApplyHouses(shipment, d.Houses);
 
+        // The first house to reach the stage suggests the whole shipment.
         // FCL Customs Suggestions trigger: None -> Pending only (Pending / Approved / Dismissed never re-trigger).
         if (details.FclSuggestionStatus == FclSuggestionStatus.None &&
-            shipment.Houses.All(x => OceanImportStage.SuggestsFcl(x.CurrentStage)))
+            shipment.Houses.Any(x => OceanImportStage.SuggestsFcl(x.CurrentStage)))
         {
             details.FclSuggestionStatus = FclSuggestionStatus.Pending;
             details.FclSuggestedAtUtc = clock.GetUtcNow().UtcDateTime;

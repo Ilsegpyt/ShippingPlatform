@@ -11,6 +11,7 @@ namespace CustomsClearance.Infrastructure.Persistence.Repositories;
 // Quick search, multi-rule filter (AND / OR / NOT) and server-side sorting for the Customs shipments list.
 // Same pattern as FtlOperationRepository (BuildRulesPredicate + ParameterReplacer). Rule and sort keys are the
 // camelCase field keys of the frontend (lib/core.js), compared case-insensitively.
+// Ocean Import fields kept per house match when any house matches; sorting uses the first house.
 internal static class CustomsShipmentQueryRules
 {
     public static Expression<Func<CustomsShipment, bool>> QuickSearch(string term) =>
@@ -19,9 +20,12 @@ internal static class CustomsShipmentQueryRules
             (x.CertificateNumber != null && EF.Functions.Like(x.CertificateNumber, $"%{term}%")) ||
             (x.LatestUpdate != null && EF.Functions.Like(x.LatestUpdate, $"%{term}%")) ||
             (x.OceanImportDetails != null && (
-                (x.OceanImportDetails.AcidNumber != null && EF.Functions.Like(x.OceanImportDetails.AcidNumber, $"%{term}%")) ||
                 EF.Functions.Like(x.OceanImportDetails.Mbl, $"%{term}%") ||
-                (x.OceanImportDetails.Hbl != null && EF.Functions.Like(x.OceanImportDetails.Hbl, $"%{term}%")))) ||
+                x.Houses.Any(h =>
+                    (h.AcidNumber != null && EF.Functions.Like(h.AcidNumber, $"%{term}%")) ||
+                    (h.Hbl != null && EF.Functions.Like(h.Hbl, $"%{term}%")) ||
+                    (h.CertificateNumber != null && EF.Functions.Like(h.CertificateNumber, $"%{term}%")) ||
+                    (h.LatestUpdate != null && EF.Functions.Like(h.LatestUpdate, $"%{term}%"))))) ||
             (x.OceanExportDetails != null && (
                 EF.Functions.Like(x.OceanExportDetails.BookingNumber, $"%{term}%") ||
                 EF.Functions.Like(x.OceanExportDetails.CommercialInvoiceNumber, $"%{term}%"))) ||
@@ -88,11 +92,17 @@ internal static class CustomsShipmentQueryRules
             case "shipmentnumber":
                 return x => x.ShipmentNumber != null && EF.Functions.Like(x.ShipmentNumber, $"%{term}%");
             case "certificatenumber":
-                return x => x.CertificateNumber != null && EF.Functions.Like(x.CertificateNumber, $"%{term}%");
+                return x =>
+                    (x.CertificateNumber != null && EF.Functions.Like(x.CertificateNumber, $"%{term}%")) ||
+                    x.Houses.Any(h => h.CertificateNumber != null && EF.Functions.Like(h.CertificateNumber, $"%{term}%"));
             case "latestupdate":
-                return x => x.LatestUpdate != null && EF.Functions.Like(x.LatestUpdate, $"%{term}%");
+                return x =>
+                    (x.LatestUpdate != null && EF.Functions.Like(x.LatestUpdate, $"%{term}%")) ||
+                    x.Houses.Any(h => h.LatestUpdate != null && EF.Functions.Like(h.LatestUpdate, $"%{term}%"));
             case "clientid":
-                return Guid.TryParse(term, out var clientId) ? x => x.ClientId == clientId : x => false;
+                return Guid.TryParse(term, out var clientId)
+                    ? x => x.ClientId == clientId || x.Houses.Any(h => h.ClientId == clientId)
+                    : x => false;
 
             // ----- shared by several reports -----
             case "clearancetype":
@@ -122,7 +132,7 @@ internal static class CustomsShipmentQueryRules
                     : x => false;
             case "missingdocs":
                 return x =>
-                    (x.OceanImportDetails != null && x.OceanImportDetails.MissingDocs != null && EF.Functions.Like(x.OceanImportDetails.MissingDocs, $"%{term}%")) ||
+                    x.Houses.Any(h => h.MissingDocs != null && EF.Functions.Like(h.MissingDocs, $"%{term}%")) ||
                     (x.DomesticImportDetails != null && x.DomesticImportDetails.MissingDocs != null && EF.Functions.Like(x.DomesticImportDetails.MissingDocs, $"%{term}%"));
             case "commercialinvoicenumber":
                 return x =>
@@ -131,27 +141,23 @@ internal static class CustomsShipmentQueryRules
 
             // ----- Ocean Import -----
             case "track":
-                return x => x.OceanImportDetails != null && x.OceanImportDetails.Track == term;
+                return x => x.Houses.Any(h => h.Track == term);
             case "shippingline":
                 return x => x.OceanImportDetails != null && x.OceanImportDetails.ShippingLine == term;
             case "terminal":
                 return x => x.OceanImportDetails != null && x.OceanImportDetails.Terminal == term;
             case "currentstage":
-                return x => x.OceanImportDetails != null && x.OceanImportDetails.CurrentStage == term;
+                return x => x.Houses.Any(h => h.CurrentStage == term);
             case "customsdeclarations":
-                return x => x.OceanImportDetails != null && x.OceanImportDetails.CustomsDeclarations != null &&
-                            EF.Functions.Like(x.OceanImportDetails.CustomsDeclarations, $"%{term}%");
+                return x => x.Houses.Any(h => h.CustomsDeclarations != null && EF.Functions.Like(h.CustomsDeclarations, $"%{term}%"));
             case "acidnumber":
-                return x => x.OceanImportDetails != null && x.OceanImportDetails.AcidNumber != null &&
-                            EF.Functions.Like(x.OceanImportDetails.AcidNumber, $"%{term}%");
+                return x => x.Houses.Any(h => h.AcidNumber != null && EF.Functions.Like(h.AcidNumber, $"%{term}%"));
             case "mbl":
                 return x => x.OceanImportDetails != null && EF.Functions.Like(x.OceanImportDetails.Mbl, $"%{term}%");
             case "hbl":
-                return x => x.OceanImportDetails != null && x.OceanImportDetails.Hbl != null &&
-                            EF.Functions.Like(x.OceanImportDetails.Hbl, $"%{term}%");
+                return x => x.Houses.Any(h => h.Hbl != null && EF.Functions.Like(h.Hbl, $"%{term}%"));
             case "commodity":
-                return x => x.OceanImportDetails != null && x.OceanImportDetails.Commodity != null &&
-                            EF.Functions.Like(x.OceanImportDetails.Commodity, $"%{term}%");
+                return x => x.Houses.Any(h => h.Commodity != null && EF.Functions.Like(h.Commodity, $"%{term}%"));
             case "freetime":
                 return int.TryParse(term, out var freeTime)
                     ? x => x.OceanImportDetails != null && x.OceanImportDetails.FreeTime == freeTime
@@ -165,7 +171,7 @@ internal static class CustomsShipmentQueryRules
             case "dodate":
                 return TryParseDate(term, out var doDate) ? x => x.OceanImportDetails != null && x.OceanImportDetails.DoDate == doDate : null;
             case "inspectiondate":
-                return TryParseDate(term, out var insp) ? x => x.OceanImportDetails != null && x.OceanImportDetails.InspectionDate == insp : null;
+                return TryParseDate(term, out var insp) ? x => x.Houses.Any(h => h.InspectionDate == insp) : null;
 
             // ----- Ocean Export -----
             case "customsarea":

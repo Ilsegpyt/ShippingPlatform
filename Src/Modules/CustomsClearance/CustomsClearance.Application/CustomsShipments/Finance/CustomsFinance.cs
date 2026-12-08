@@ -17,6 +17,7 @@ namespace CustomsClearance.Application.CustomsShipments.Finance;
 //              or Blue / Green track from ATA + 1, or Yellow track from ATA + 2 = 48h), excluding Disbursed
 //   Request  : (no decision and CurrentStage in CustomsReleaseStage.Request: PricingCompleted / AwaitingClientConfirmation / DutiesPaid) or Pending or Deferred with DeferredUntilDate <= Today
 //   Approved / Excluded : as Arrival
+// Per-house fields (stage, track) qualify the whole shipment as soon as one house matches.
 // Disbursed requests have left Approved Requests into an approval batch (History).
 public enum CustomsFinanceTab
 {
@@ -61,6 +62,7 @@ public sealed record CustomsFinanceItemDto(
     IReadOnlyDictionary<string, decimal> ExtraAmounts);
 
 // Shipment-level Egp / Eur / Usd / ExtraAmounts are the sums across Items (empty Items when no request yet).
+// ClientIds and HouseStages cover every house in order; ClientId, CertificateNumber and CurrentStage are the first house's.
 public sealed record CustomsFinanceRow(
     Guid Id,
     string? ShipmentNumber,
@@ -85,7 +87,9 @@ public sealed record CustomsFinanceRow(
     decimal? Eur,
     decimal? Usd,
     IReadOnlyDictionary<string, decimal> ExtraAmounts,
-    IReadOnlyList<CustomsFinanceItemDto> Items);
+    IReadOnlyList<CustomsFinanceItemDto> Items,
+    IReadOnlyList<Guid> ClientIds,
+    IReadOnlyList<string?> HouseStages);
 
 // Sums of the tab's amounts (null while no amounts exist); ExtraTotals per extra currency code.
 public sealed record CustomsFinanceTotals(
@@ -144,7 +148,8 @@ public sealed record CustomsFinanceBatchItemDto(
     decimal? Eur,
     decimal? Usd,
     IReadOnlyDictionary<string, decimal> ExtraAmounts,
-    IReadOnlyList<CustomsFinanceItemDto> Items);
+    IReadOnlyList<CustomsFinanceItemDto> Items,
+    IReadOnlyList<Guid> ClientIds);
 
 public sealed record CustomsFinanceBatchDto(
     Guid Id,
@@ -182,7 +187,10 @@ public sealed record CustomsFinanceBatchShipment(
 // Approval batch entity -> DTO (batch approve result and History).
 public static class CustomsFinanceBatchMapping
 {
-    public static CustomsFinanceBatchDto ToDto(CustomsFinanceApprovalBatch b) =>
+    // The batch keeps the first client only; the others come from the houses, whose clients never change.
+    public static CustomsFinanceBatchDto ToDto(
+        CustomsFinanceApprovalBatch b,
+        IReadOnlyDictionary<Guid, IReadOnlyList<Guid>> clientIds) =>
         new(
             b.Id,
             b.ReferenceNumber,
@@ -221,7 +229,8 @@ public static class CustomsFinanceBatchMapping
                             l.Eur,
                             l.Usd,
                             CustomsFinanceAmountsJson.Read(l.ExtraAmountsJson)))
-                        .ToList()))
+                        .ToList(),
+                    clientIds.GetValueOrDefault(i.ShipmentId) ?? [i.ClientId]))
                 .ToList());
 }
 

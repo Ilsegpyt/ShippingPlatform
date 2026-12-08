@@ -162,7 +162,9 @@ public sealed class CustomsShipmentRepository(CustomsClearanceDbContext dbContex
         var empty = (IReadOnlyList<string>)Array.Empty<string>();
 
         // Sequential: one DbContext cannot run queries in parallel.
-        var clientIds = await query.Select(x => x.ClientId).Distinct().ToListAsync(ct);
+        var clientIds = await query.Select(x => x.ClientId)
+            .Union(query.SelectMany(x => x.Houses).Select(h => h.ClientId))
+            .ToListAsync(ct);
 
         var importPods = hasImport ? await DistinctText(query.Select(x => x.OceanImportDetails!.Pod), ct) : empty;
         var exportPods = hasExport ? await DistinctText(query.Select(x => x.OceanExportDetails!.Pod), ct) : empty;
@@ -170,8 +172,8 @@ public sealed class CustomsShipmentRepository(CustomsClearanceDbContext dbContex
         var customsAreas = hasExport ? await DistinctText(query.Select(x => x.OceanExportDetails!.CustomsArea), ct) : empty;
         var shippingLines = hasImport ? await DistinctText(query.Select(x => x.OceanImportDetails!.ShippingLine), ct) : empty;
         var terminals = hasImport ? await DistinctText(query.Select(x => x.OceanImportDetails!.Terminal), ct) : empty;
-        var tracks = hasImport ? await DistinctText(query.Select(x => x.OceanImportDetails!.Track), ct) : empty;
-        var currentStages = hasImport ? await DistinctText(query.Select(x => x.OceanImportDetails!.CurrentStage), ct) : empty;
+        var tracks = hasImport ? await DistinctText(query.SelectMany(x => x.Houses).Select(h => h.Track), ct) : empty;
+        var currentStages = hasImport ? await DistinctText(query.SelectMany(x => x.Houses).Select(h => h.CurrentStage), ct) : empty;
 
         var containerTypes = new List<string>();
         if (hasImport) containerTypes.AddRange(await DistinctText(query.Select(x => x.OceanImportDetails!.ContainerType), ct));
@@ -413,6 +415,8 @@ public sealed class CustomsShipmentRepository(CustomsClearanceDbContext dbContex
             .OrderBy(x => x.OceanImportDetails!.FclSuggestedAtUtc)
             .Include(x => x.OceanImportDetails)
             .Include(x => x.Containers.OrderBy(c => c.Ordinal))
+            .Include(x => x.Houses.OrderBy(h => h.Ordinal))
+                .ThenInclude(h => h.Factory)
             .AsSplitQuery()
             .ToListAsync(ct);
     }

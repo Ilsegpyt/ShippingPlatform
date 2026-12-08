@@ -13,6 +13,17 @@ namespace CustomsClearance.Application.CustomsShipments.FclSuggestions;
 
 public sealed record CustomsFclSuggestionContainerDto(short Ordinal, string ContainerType);
 
+// Ready = the house itself reached the suggestion stage (the first one that does brings the whole shipment here).
+public sealed record CustomsFclSuggestionHouseDto(
+    short Ordinal,
+    Guid ClientId,
+    string? Factory,
+    string? AcidNumber,
+    string? CertificateNumber,
+    string? CurrentStage,
+    bool Ready);
+
+// CertificateNumber joins the certificates of all the houses ("111 / 222 / 333").
 public sealed record CustomsFclSuggestionDto(
     Guid ShipmentId,
     string? ShipmentNumber,
@@ -29,17 +40,26 @@ public sealed record CustomsFclSuggestionDto(
     DateOnly? AtaDate,
     DateOnly? DateOfFreeTimeEnd,
     DateOnly? InspectionDate,
-    DateTime? SuggestedAtUtc);
+    DateTime? SuggestedAtUtc,
+    OceanImportShipmentType? ShipmentType,
+    IReadOnlyList<CustomsFclSuggestionHouseDto> Houses);
 
 internal static class CustomsFclSuggestionMapping
 {
     public static CustomsFclSuggestionDto ToDto(CustomsShipment shipment)
     {
         var d = shipment.OceanImportDetails!;
+        var houses = shipment.Houses.OrderBy(h => h.Ordinal).ToList();
+        var certificates = houses
+            .Select(h => h.CertificateNumber?.Trim())
+            .Where(c => !string.IsNullOrEmpty(c))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
         return new CustomsFclSuggestionDto(
             shipment.Id,
             shipment.ShipmentNumber,
-            shipment.CertificateNumber,
+            certificates.Count == 0 ? null : string.Join(" / ", certificates),
             shipment.ClientId,
             d.Mbl,
             d.ShippingLine,
@@ -55,7 +75,13 @@ internal static class CustomsFclSuggestionMapping
             d.AtaDate,
             d.DateOfFreeTimeEnd,
             d.InspectionDate,
-            d.FclSuggestedAtUtc);
+            d.FclSuggestedAtUtc,
+            d.ShipmentType,
+            houses
+                .Select(h => new CustomsFclSuggestionHouseDto(
+                    h.Ordinal, h.ClientId, h.Factory?.Name, h.AcidNumber, h.CertificateNumber, h.CurrentStage,
+                    OceanImportStage.SuggestsFcl(h.CurrentStage)))
+                .ToList());
     }
 
     public static bool IsPendingSuggestion(CustomsShipment? shipment) =>

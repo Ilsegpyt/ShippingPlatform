@@ -2,8 +2,8 @@ namespace CustomsClearance.Domain.Entities;
 
 // One house of an Ocean Import shipment. Every shipment has at least one: Direct, Back to Back, LCL and shipments
 // created before types existed have exactly one, Consolidation has one per house.
-// The first house is also written to the older columns (CustomsShipment / OceanImportDetails) that search, Finance
-// and the FCL suggestions still read: see CustomsShipment.CopyFirstHouseToShipment.
+// The first house is also written to the older columns (CustomsShipment / OceanImportDetails) that sorting, the
+// dashboard, the archives and the exports still read: see CustomsShipment.CopyFirstHouseToShipment.
 public class OceanImportHouse
 {
     public Guid Id { get; set; }

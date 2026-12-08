@@ -514,7 +514,8 @@ public sealed class ApproveCustomsFinanceBatchCommandHandler(
 
         await customsClearanceUnitOfWork.SaveChangesAsync(ct);
 
-        return Result.Success(CustomsFinanceBatchMapping.ToDto(batch));
+        var clientIds = await customsFinanceRepository.GetHouseClientIdsAsync(ids, ct);
+        return Result.Success(CustomsFinanceBatchMapping.ToDto(batch, clientIds));
     }
 }
 

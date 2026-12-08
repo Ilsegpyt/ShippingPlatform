@@ -32,6 +32,11 @@ public interface ICustomsFinanceRepository
         IReadOnlyCollection<Guid> shipmentIds,
         CancellationToken ct = default);
 
+    // Distinct clients of each shipment's houses, first house first (inactive shipments included).
+    Task<IReadOnlyDictionary<Guid, IReadOnlyList<Guid>>> GetHouseClientIdsAsync(
+        IReadOnlyCollection<Guid> shipmentIds,
+        CancellationToken ct = default);
+
     // Active (not inactive), Open, Ocean Import.
     Task<bool> IsOpenOceanImportAsync(Guid shipmentId, CancellationToken ct = default);
 
