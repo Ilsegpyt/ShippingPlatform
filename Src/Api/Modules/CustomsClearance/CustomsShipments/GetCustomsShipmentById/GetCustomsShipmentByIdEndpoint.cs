@@ -36,10 +36,9 @@ public static class GetCustomsShipmentByIdEndpoint
                     return Results.NotFound(result.Error);
 
                 var options = jsonOptions.Value.SerializerOptions;
-                var breakdowns = await sender.Send(new GetOceanImportBreakdownsQuery([result.Value]), ct);
 
                 return Results.Ok(JsonSerializer.SerializeToNode(result.Value, options)!.AsObject()
-                    .AddBreakdown(breakdowns.GetValueOrDefault(id), options));
+                    .AddBreakdown(OceanImportBreakdownDto.From(result.Value), options));
             }).RequirePermission(PermissionCatalog.CustomsShipmentsView);
     }
 }

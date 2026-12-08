@@ -42,7 +42,6 @@ public sealed record OceanImportDocsUpdateDto(
 
 public sealed class GetOceanImportSupplementaryQueryHandler(
     ICustomsShipmentRepository customsShipmentRepository,
-    IOceanImportHouseRepository oceanImportHouseRepository,
     IOceanImportSupplementaryRepository supplementaryRepository)
     : IRequestHandler<GetOceanImportSupplementaryQuery, Result<OceanImportSupplementaryDto>>
 {
@@ -55,10 +54,10 @@ public sealed class GetOceanImportSupplementaryQueryHandler(
         if (shipment is not { ReportType: ReportType.OceanImport })
             return Result.Failure<OceanImportSupplementaryDto>("Ocean Import shipment was not found.");
 
-        var houseIds = await oceanImportHouseRepository.GetHouseIdsAsync(shipment.Id, ct);
+        var houseIds = shipment.Houses.OrderBy(x => x.Ordinal).Select(x => x.Id).ToList();
         var saved = await supplementaryRepository.GetByShipmentIdAsync(shipment.Id, ct)
             ?? new OceanImportSupplementary { ShipmentId = shipment.Id };
-        var docsUpdates = (await supplementaryRepository.GetDocsUpdatesAsync(shipment.Id, ct))
+        var docsUpdates = (await supplementaryRepository.GetDocsUpdatesAsync(houseIds, ct))
             .ToLookup(x => x.HouseId, x => new OceanImportDocsUpdateDto(x.Id, x.UpdateText, x.UpdatedAtUtc, x.UpdatedBy));
 
         var houses = houseIds

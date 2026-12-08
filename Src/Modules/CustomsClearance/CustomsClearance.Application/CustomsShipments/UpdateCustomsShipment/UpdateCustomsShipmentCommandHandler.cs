@@ -12,7 +12,6 @@ namespace CustomsClearance.Application.CustomsShipments.UpdateCustomsShipment;
 
 public sealed class UpdateCustomsShipmentCommandHandler(
     ICustomsShipmentRepository customsShipmentRepository,
-    IOceanImportHouseRepository oceanImportHouseRepository,
     ICustomsClearanceUnitOfWork customsClearanceUnitOfWork,
     ICurrentUser currentUser,
     TimeProvider clock)
@@ -37,26 +36,26 @@ public sealed class UpdateCustomsShipmentCommandHandler(
 
         // ---------- Header (table-editable) ----------
         var shipmentNumber = Clean(cmd.ShipmentNumber);
-        if (shipmentNumber is not null &&
-            await customsShipmentRepository.ShipmentNumberExistsAsync(shipment.ReportType, shipmentNumber, shipment.Id, ct))
-            return Result.Failure("Shipment # already exists in this report.");
-
         var certificateNumber = Clean(cmd.CertificateNumber);
-        if (certificateNumber is not null &&
-            await customsShipmentRepository.CertificateNumberExistsAsync(shipment.ReportType, certificateNumber, shipment.Id, ct))
-            return Result.Failure("Certificate # already exists in this report.");
+
+        var numbersError = shipment.ReportType == ReportType.OceanImport
+            ? await OceanImportNumbersErrorAsync(shipment, shipmentNumber, certificateNumber, cmd, ct)
+            : await NumbersErrorAsync(shipment, shipmentNumber, certificateNumber, ct);
+
+        if (numbersError is not null)
+            return Result.Failure(numbersError);
 
         shipment.ShipmentNumber = shipmentNumber;
-        shipment.CertificateNumber = certificateNumber;
+
+        if (shipment.ReportType == ReportType.OceanImport)
+            shipment.Houses.Single(x => x.IsFirst).CertificateNumber = certificateNumber;
+        else
+            shipment.CertificateNumber = certificateNumber;
 
         // ---------- Details ----------
-        var breakdown = shipment.ReportType == ReportType.OceanImport
-            ? await oceanImportHouseRepository.GetByShipmentIdAsync(shipment.Id, ct)
-            : null;
-
         var detailsResult = shipment.ReportType switch
         {
-            ReportType.OceanImport => await UpdateOceanImportAsync(shipment, breakdown, cmd, ct),
+            ReportType.OceanImport => await UpdateOceanImportAsync(shipment, cmd, ct),
             ReportType.OceanExport => UpdateOceanExport(shipment, cmd),
             ReportType.Domestic => UpdateDomesticImport(shipment, cmd),
             _ => Result.Failure("Unknown report type.")
@@ -65,50 +64,76 @@ public sealed class UpdateCustomsShipmentCommandHandler(
         if (detailsResult.IsFailure)
             return detailsResult;
 
+        if (shipment.ReportType == ReportType.OceanImport)
+            shipment.CopyFirstHouseToShipment();
+
         // The editor's lock ends with the save.
         if (shipment.LockedByUserId == currentUser.UserId)
             shipment.ReleaseLock();
 
         // Ocean import closes automatically once the stage (of every house) reaches port release.
         if (shipment.ReportType == ReportType.OceanImport &&
-            Stages(shipment, breakdown, cmd).All(OceanImportStage.ClosesShipment))
+            shipment.Houses.All(x => OceanImportStage.ClosesShipment(x.CurrentStage)))
             await CustomsShipmentClosing.CloseAsync(shipment, currentUser, now, ct);
 
         await customsClearanceUnitOfWork.SaveChangesAsync(ct);
 
-        if (cmd.OceanImportDetails is { } importDetails)
-            await oceanImportHouseRepository.SetStorageFreeTimeAsync(shipment.Id, importDetails.StorageFreeTime, ct);
-
-        if (breakdown is not null && cmd.OceanImportDetails?.Houses is { } houses)
-        {
-            ApplyHouses(breakdown, houses);
-            await oceanImportHouseRepository.UpdateAsync(breakdown, ct);
-        }
-
         return Result.Success();
     }
 
-    // Current stage of every house as it will be after this save (one stage when there is a single house).
-    private static IEnumerable<string?> Stages(
+    private async Task<string?> NumbersErrorAsync(
         CustomsShipment shipment,
-        OceanImportBreakdown? breakdown,
-        UpdateCustomsShipmentCommand cmd)
+        string? shipmentNumber,
+        string? certificateNumber,
+        CancellationToken ct)
     {
-        var otherHouses =
-            cmd.OceanImportDetails?.Houses?.Select(h => h.CurrentStage) ??
-            breakdown?.Houses.Where(h => !h.IsFirst).Select(h => h.CurrentStage) ??
-            [];
+        if (shipmentNumber is not null &&
+            await customsShipmentRepository.ShipmentNumberExistsAsync(shipment.ReportType, shipmentNumber, shipment.Id, ct))
+            return "Shipment # already exists in this report.";
 
-        return otherHouses.Prepend(shipment.OceanImportDetails?.CurrentStage);
+        if (certificateNumber is not null &&
+            await customsShipmentRepository.CertificateNumberExistsAsync(shipment.ReportType, certificateNumber, shipment.Id, ct))
+            return "Certificate # already exists in this report.";
+
+        return null;
+    }
+
+    // Ocean Import: each number may repeat, but not both together. A blank shipment # or certificate # never counts.
+    private async Task<string?> OceanImportNumbersErrorAsync(
+        CustomsShipment shipment,
+        string? shipmentNumber,
+        string? certificateNumber,
+        UpdateCustomsShipmentCommand cmd,
+        CancellationToken ct)
+    {
+        var otherCertificates =
+            cmd.OceanImportDetails?.Houses?.Select(h => Clean(h.CertificateNumber)) ??
+            shipment.Houses.Where(h => !h.IsFirst).Select(h => h.CertificateNumber);
+
+        var certificates = otherCertificates.Prepend(certificateNumber).OfType<string>().ToList();
+
+        if (shipmentNumber is null || certificates.Count == 0)
+            return null;
+
+        var repeated =
+            certificates
+                .GroupBy(x => x, StringComparer.OrdinalIgnoreCase)
+                .FirstOrDefault(g => g.Count() > 1)?.Key ??
+            await customsShipmentRepository.FindCertificateWithShipmentNumberAsync(
+                shipmentNumber, certificates, shipment.Id, ct);
+
+        return repeated is null
+            ? null
+            : $"Shipment # {shipmentNumber} with certificate # {repeated} already exists in Ocean import.";
     }
 
     private static void ApplyHouses(
-        OceanImportBreakdown breakdown,
+        CustomsShipment shipment,
         IReadOnlyList<UpdateOceanImportHouse> houses)
     {
         foreach (var h in houses)
         {
-            var house = breakdown.Houses.Single(x => x.Id == h.Id);
+            var house = shipment.Houses.Single(x => x.Id == h.Id);
 
             house.CertificateNumber = Clean(h.CertificateNumber);
             house.Track = Clean(h.Track);
@@ -123,42 +148,28 @@ public sealed class UpdateCustomsShipmentCommandHandler(
 
     // Shipment type rules: Direct has no HB/L; Consolidation sends all its other houses.
     private static Result CheckShipmentType(
-        OceanImportBreakdown? breakdown,
+        CustomsShipment shipment,
         UpdateOceanImportDetails d)
     {
-        if (breakdown?.ShipmentType == OceanImportShipmentType.Direct && Clean(d.Hbl) is not null)
+        var shipmentType = shipment.OceanImportDetails!.ShipmentType;
+
+        if (shipmentType == OceanImportShipmentType.Direct && Clean(d.Hbl) is not null)
             return Result.Failure("Direct shipments have no HB/L.");
 
-        if (breakdown?.ShipmentType != OceanImportShipmentType.Consolidation)
+        if (shipmentType != OceanImportShipmentType.Consolidation)
             return d.Houses is { Count: > 0 }
                 ? Result.Failure("Only Consolidation shipments have several houses.")
                 : Result.Success();
 
-        var otherIds = breakdown.Houses.Where(h => !h.IsFirst).Select(h => h.Id).Order();
+        var otherIds = shipment.Houses.Where(h => !h.IsFirst).Select(h => h.Id).Order();
 
         return d.Houses is null || d.Houses.Select(h => h.Id).Order().SequenceEqual(otherIds)
             ? Result.Success()
             : Result.Failure("The houses do not match this shipment. Refresh and try again.");
     }
 
-    // Saved shipments (first house) and every other house. Inactive shipments do not block reuse.
-    private async Task<bool> HblExistsAsync(string hbl, Guid shipmentId, CancellationToken ct)
-    {
-        if (await customsShipmentRepository.HblExistsAsync(hbl, shipmentId, ct))
-            return true;
-
-        foreach (var id in await oceanImportHouseRepository.GetShipmentIdsByHblAsync(hbl, ct))
-        {
-            if (id != shipmentId && await customsShipmentRepository.ExistsAsync(id, ct))
-                return true;
-        }
-
-        return false;
-    }
-
     private async Task<Result> UpdateOceanImportAsync(
         CustomsShipment shipment,
-        OceanImportBreakdown? breakdown,
         UpdateCustomsShipmentCommand cmd,
         CancellationToken ct)
     {
@@ -171,7 +182,7 @@ public sealed class UpdateCustomsShipmentCommandHandler(
 
         var details = shipment.OceanImportDetails!;
 
-        var typeResult = CheckShipmentType(breakdown, d);
+        var typeResult = CheckShipmentType(shipment, d);
         if (typeResult.IsFailure)
             return typeResult;
 
@@ -181,13 +192,11 @@ public sealed class UpdateCustomsShipmentCommandHandler(
         if (hbls.Distinct(StringComparer.OrdinalIgnoreCase).Count() != hbls.Count)
             return Result.Failure("Every house needs its own HB/L.");
 
-        foreach (var value in hbls)
-        {
-            if (await HblExistsAsync(value, shipment.Id, ct))
-                return Result.Failure(hbls.Count > 1
-                    ? $"HB/L {value} already exists in Ocean import."
-                    : "HB/L already exists in Ocean import.");
-        }
+        if (hbls.Count > 0 &&
+            await customsShipmentRepository.FindExistingHblAsync(hbls, shipment.Id, ct) is { } existingHbl)
+            return Result.Failure(hbls.Count > 1
+                ? $"HB/L {existingHbl} already exists in Ocean import."
+                : "HB/L already exists in Ocean import.");
 
         var containersResult = ApplyContainers(
             shipment,
@@ -200,12 +209,9 @@ public sealed class UpdateCustomsShipmentCommandHandler(
         if (containersResult.IsFailure)
             return containersResult;
 
-        details.Hbl = hbl;
-        details.CustomsDeclarations = Clean(d.CustomsDeclarations);
         details.NumberOfContainers = d.NumberOfContainers;
         details.ContainerType = containerType;
         details.ShippingLine = Clean(d.ShippingLine);
-        details.Commodity = Clean(d.Commodity);
         details.Pod = Clean(d.Pod);
         details.Terminal = Clean(d.Terminal);
         details.EtaDate = d.EtaDate; // Create-form field that stays editable
@@ -215,15 +221,25 @@ public sealed class UpdateCustomsShipmentCommandHandler(
         details.FreeTime = d.FreeTime;
         details.DateOfFreeTimeEnd = d.DateOfFreeTimeEnd;
         details.DoDate = d.DoDate;
-        details.MissingDocs = Clean(d.MissingDocs);
-        details.Track = Clean(d.Track);
+        details.StorageFreeTime = d.StorageFreeTime;
+
+        // The flat fields of the request belong to the first house; "houses" carries the others.
+        var firstHouse = shipment.Houses.Single(x => x.IsFirst);
+        firstHouse.Hbl = hbl;
+        firstHouse.CustomsDeclarations = Clean(d.CustomsDeclarations);
+        firstHouse.Commodity = Clean(d.Commodity);
+        firstHouse.MissingDocs = Clean(d.MissingDocs);
+        firstHouse.Track = Clean(d.Track);
         // Inspection date exists only for Red / GreenImports; any other track (or none) clears it.
-        details.InspectionDate = OceanImportTrack.AllowsInspection(details.Track) ? d.InspectionDate : null;
-        details.CurrentStage = Clean(d.CurrentStage);
+        firstHouse.InspectionDate = OceanImportTrack.AllowsInspection(firstHouse.Track) ? d.InspectionDate : null;
+        firstHouse.CurrentStage = Clean(d.CurrentStage);
+
+        if (d.Houses is not null)
+            ApplyHouses(shipment, d.Houses);
 
         // FCL Customs Suggestions trigger: None -> Pending only (Pending / Approved / Dismissed never re-trigger).
         if (details.FclSuggestionStatus == FclSuggestionStatus.None &&
-            Stages(shipment, breakdown, cmd).All(OceanImportStage.SuggestsFcl))
+            shipment.Houses.All(x => OceanImportStage.SuggestsFcl(x.CurrentStage)))
         {
             details.FclSuggestionStatus = FclSuggestionStatus.Pending;
             details.FclSuggestedAtUtc = clock.GetUtcNow().UtcDateTime;

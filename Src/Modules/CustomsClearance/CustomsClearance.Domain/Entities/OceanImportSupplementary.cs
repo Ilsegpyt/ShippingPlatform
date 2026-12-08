@@ -2,7 +2,6 @@ namespace CustomsClearance.Domain.Entities;
 
 // Extra data of one Ocean Import shipment, entered by a second employee on the Supplementary Data page.
 // Linked by ShipmentId / HouseId only; the main shipment data is never copied here.
-// The tables exist, but the application still uses InMemoryOceanImportSupplementaryRepository until the EF one replaces it.
 public class OceanImportSupplementary
 {
     public Guid ShipmentId { get; set; }
@@ -43,8 +42,6 @@ public class OceanImportHouseSupplementary
 public class OceanImportDocsUpdate
 {
     public Guid Id { get; set; }
-
-    public Guid ShipmentId { get; set; }
 
     public Guid HouseId { get; set; }
 

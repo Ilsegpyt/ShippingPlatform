@@ -11,7 +11,6 @@ namespace CustomsClearance.Application.CustomsShipments.CreateCustomsShipment;
 
 public sealed class CreateCustomsShipmentCommandHandler(
     ICustomsShipmentRepository customsShipmentRepository,
-    IOceanImportHouseRepository oceanImportHouseRepository,
     ICustomsClientFactoryRepository customsClientFactoryRepository,
     ICustomsClearanceUnitOfWork customsClearanceUnitOfWork,
     ICurrentUser currentUser)
@@ -33,8 +32,6 @@ public sealed class CreateCustomsShipmentCommandHandler(
                 : "User"
         };
 
-        OceanImportBreakdown? breakdown = null;
-
         switch (cmd.ReportType)
         {
             case ReportType.OceanImport:
@@ -48,42 +45,41 @@ public sealed class CreateCustomsShipmentCommandHandler(
                     ? d.Houses!
                     : [new CreateOceanImportHouse(cmd.ClientId, d.Factory, acidNumber)];
 
-                if (await FactoryErrorAsync(houses, ct) is { } factoryError)
+                var clientIds = houses.Select(x => x.ClientId).Distinct().ToArray();
+                var factories = await customsClientFactoryRepository.GetByClientIdsAsync(clientIds, ct);
+
+                if (FactoryError(houses, factories) is { } factoryError)
                     return Result.Failure<Guid>(factoryError);
 
-                foreach (var house in houses)
-                {
-                    if (await AcidNumberExistsAsync(house.AcidNumber.Trim(), ct))
-                        return Result.Failure<Guid>(isConsolidation
-                            ? $"ACID # {house.AcidNumber.Trim()} already exists in Ocean import."
-                            : "ACID # already exists in Ocean import.");
-                }
+                var acidNumbers = houses.Select(x => x.AcidNumber.Trim()).ToArray();
+                if (await customsShipmentRepository.FindExistingAcidNumberAsync(acidNumbers, ct) is { } existingAcid)
+                    return Result.Failure<Guid>(isConsolidation
+                        ? $"ACID # {existingAcid} already exists in Ocean import."
+                        : "ACID # already exists in Ocean import.");
 
                 if (await customsShipmentRepository.MblExistsAsync(mbl, ct))
                     return Result.Failure<Guid>("MB/L already exists in Ocean import.");
 
                 shipment.OceanImportDetails = new OceanImportDetails
                 {
+                    ShipmentType = d.ShipmentType,
                     ClearanceType = d.ClearanceType,
-                    AcidNumber = acidNumber,
                     Mbl = mbl,
                     EtaDate = d.EtaDate
                 };
 
-                breakdown = new OceanImportBreakdown
-                {
-                    ShipmentType = d.ShipmentType,
-                    Houses = houses
-                        .Select((house, index) => new OceanImportHouse
-                        {
-                            Id = Guid.NewGuid(),
-                            Ordinal = (short)(index + 1),
-                            ClientId = house.ClientId,
-                            Factory = string.IsNullOrWhiteSpace(house.Factory) ? null : house.Factory.Trim(),
-                            AcidNumber = house.AcidNumber.Trim()
-                        })
-                        .ToList()
-                };
+                shipment.Houses = houses
+                    .Select((house, index) => new OceanImportHouse
+                    {
+                        Ordinal = (short)(index + 1),
+                        ClientId = house.ClientId,
+                        FactoryId = factories
+                            .FirstOrDefault(x => x.ClientId == house.ClientId && x.Name == house.Factory?.Trim())?.Id,
+                        AcidNumber = house.AcidNumber.Trim()
+                    })
+                    .ToList();
+
+                shipment.CopyFirstHouseToShipment();
                 break;
             }
 
@@ -136,24 +132,15 @@ public sealed class CreateCustomsShipmentCommandHandler(
 
         await customsClearanceUnitOfWork.SaveChangesAsync(ct);
 
-        if (breakdown is not null)
-        {
-            breakdown.ShipmentId = shipment.Id;
-            breakdown.Houses.ForEach(h => h.ShipmentId = shipment.Id);
-            await oceanImportHouseRepository.AddAsync(breakdown, ct);
-        }
-
         return Result.Success(shipment.Id);
     }
 
     // A client with factories needs one of them; any other client has none. Null when every house is valid.
-    private async Task<string?> FactoryErrorAsync(
+    private static string? FactoryError(
         IReadOnlyList<CreateOceanImportHouse> houses,
-        CancellationToken ct)
+        IReadOnlyList<CustomsClientFactory> clientFactories)
     {
-        var clientIds = houses.Select(x => x.ClientId).Distinct().ToArray();
-        var factories = (await customsClientFactoryRepository.GetByClientIdsAsync(clientIds, ct))
-            .ToLookup(x => x.ClientId, x => x.Name);
+        var factories = clientFactories.ToLookup(x => x.ClientId, x => x.Name);
 
         foreach (var house in houses)
         {
@@ -169,20 +156,5 @@ public sealed class CreateCustomsShipmentCommandHandler(
         }
 
         return null;
-    }
-
-    // Checks the saved shipments (first house) and every other house. Inactive shipments do not block reuse.
-    private async Task<bool> AcidNumberExistsAsync(string acidNumber, CancellationToken ct)
-    {
-        if (await customsShipmentRepository.AcidNumberExistsAsync(acidNumber, ct))
-            return true;
-
-        foreach (var shipmentId in await oceanImportHouseRepository.GetShipmentIdsByAcidNumberAsync(acidNumber, ct))
-        {
-            if (await customsShipmentRepository.ExistsAsync(shipmentId, ct))
-                return true;
-        }
-
-        return false;
     }
 }

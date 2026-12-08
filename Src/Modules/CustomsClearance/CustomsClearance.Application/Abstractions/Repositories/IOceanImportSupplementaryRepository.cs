@@ -8,18 +8,16 @@ public interface IOceanImportSupplementaryRepository
         Guid shipmentId,
         CancellationToken ct = default);
 
-    // Adds or replaces the shipment's record. False when the stored version is not expectedVersion (someone saved first).
+    // Saves the shipment's record and its houses at once. False when the stored version is not expectedVersion (someone saved first).
     Task<bool> TrySaveAsync(
         OceanImportSupplementary supplementary,
         int expectedVersion,
         CancellationToken ct = default);
 
-    Task AddDocsUpdateAsync(
-        OceanImportDocsUpdate update,
-        CancellationToken ct = default);
+    void AddDocsUpdate(OceanImportDocsUpdate update);
 
-    // All houses of the shipment, newest first.
+    // Newest first.
     Task<IReadOnlyList<OceanImportDocsUpdate>> GetDocsUpdatesAsync(
-        Guid shipmentId,
+        IReadOnlyCollection<Guid> houseIds,
         CancellationToken ct = default);
 }

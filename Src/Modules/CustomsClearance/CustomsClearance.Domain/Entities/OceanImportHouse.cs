@@ -1,20 +1,9 @@
-using CustomsClearance.Domain.Enums;
-
 namespace CustomsClearance.Domain.Entities;
 
-// Shipment type and houses of one Ocean Import shipment.
-// The tables exist (OceanImportDetails.ShipmentType, OceanImportHouses), but the application still reads and
-// writes InMemoryOceanImportHouseRepository until the EF repository replaces it.
-public class OceanImportBreakdown
-{
-    public Guid ShipmentId { get; set; }
-
-    public OceanImportShipmentType ShipmentType { get; set; }
-
-    // Always at least one row: Direct, Back to Back and LCL have exactly one, Consolidation has one per house.
-    public List<OceanImportHouse> Houses { get; set; } = new();
-}
-
+// One house of an Ocean Import shipment. Every shipment has at least one: Direct, Back to Back, LCL and shipments
+// created before types existed have exactly one, Consolidation has one per house.
+// The first house is also written to the older columns (CustomsShipment / OceanImportDetails) that search, Finance
+// and the FCL suggestions still read: see CustomsShipment.CopyFirstHouseToShipment.
 public class OceanImportHouse
 {
     public Guid Id { get; set; }
@@ -28,12 +17,12 @@ public class OceanImportHouse
 
     public Guid ClientId { get; set; }
 
-    public Guid? FactoryId { get; set; } // Not used by the prototype storage yet; replaces Factory
-    public string? Factory { get; set; } // Only for clients that have factories (CustomsClientFactory)
+    public Guid? FactoryId { get; set; } // Only for clients that have factories
+    public CustomsClientFactory? Factory { get; set; }
 
     public string? AcidNumber { get; set; } // Required on create; some older shipments have none
 
-    // Table-editable fields. Empty on the first house: its values are the shipment's own columns.
+    // Table-editable fields.
     public string? CertificateNumber { get; set; }
     public string? Track { get; set; }
     public string? CustomsDeclarations { get; set; }

@@ -33,14 +33,9 @@ public static class CustomsClearanceModuleServiceCollectionExtensions
             ICustomsClientFactoryRepository,
             CustomsClientFactoryRepository>();
 
-        // PROTOTYPE: in-memory, so both must be singletons. They become scoped with the EF repositories.
-        services.AddSingleton<
-            IOceanImportHouseRepository,
-            InMemoryOceanImportHouseRepository>();
-
-        services.AddSingleton<
+        services.AddScoped<
             IOceanImportSupplementaryRepository,
-            InMemoryOceanImportSupplementaryRepository>();
+            OceanImportSupplementaryRepository>();
 
         return services;
     }

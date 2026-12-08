@@ -471,12 +471,12 @@ namespace CustomsClearance.Infrastructure.Migrations
                     b.HasIndex("ReportType", "CertificateNumber")
                         .IsUnique()
                         .HasDatabaseName("UX_CustomsShipments_ReportType_CertificateNumber")
-                        .HasFilter("[IsDeleted] = 0 AND [CertificateNumber] IS NOT NULL AND [CertificateNumber] <> ''");
+                        .HasFilter("[IsDeleted] = 0 AND [ReportType] <> 'OceanImport' AND [CertificateNumber] IS NOT NULL AND [CertificateNumber] <> ''");
 
                     b.HasIndex("ReportType", "ShipmentNumber")
                         .IsUnique()
                         .HasDatabaseName("UX_CustomsShipments_ReportType_ShipmentNumber")
-                        .HasFilter("[IsDeleted] = 0 AND [ShipmentNumber] IS NOT NULL AND [ShipmentNumber] <> ''");
+                        .HasFilter("[IsDeleted] = 0 AND [ReportType] <> 'OceanImport' AND [ShipmentNumber] IS NOT NULL AND [ShipmentNumber] <> ''");
 
                     b.HasIndex("IsDeleted", "ReportType", "DeletedAtUtc")
                         .IsDescending(false, false, true)
@@ -1110,16 +1110,18 @@ namespace CustomsClearance.Infrastructure.Migrations
 
             modelBuilder.Entity("CustomsClearance.Domain.Entities.OceanImportHouse", b =>
                 {
-                    b.HasOne("CustomsClearance.Domain.Entities.CustomsClientFactory", null)
+                    b.HasOne("CustomsClearance.Domain.Entities.CustomsClientFactory", "Factory")
                         .WithMany()
                         .HasForeignKey("FactoryId")
                         .OnDelete(DeleteBehavior.Restrict);
 
                     b.HasOne("CustomsClearance.Domain.Entities.CustomsShipment", null)
-                        .WithMany()
+                        .WithMany("Houses")
                         .HasForeignKey("ShipmentId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+
+                    b.Navigation("Factory");
                 });
 
             modelBuilder.Entity("CustomsClearance.Domain.Entities.OceanImportHouseSupplementary", b =>
@@ -1165,6 +1167,8 @@ namespace CustomsClearance.Infrastructure.Migrations
                     b.Navigation("Containers");
 
                     b.Navigation("DomesticImportDetails");
+
+                    b.Navigation("Houses");
 
                     b.Navigation("OceanExportDetails");
 

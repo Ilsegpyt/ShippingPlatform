@@ -75,7 +75,6 @@ public sealed class UpdateOceanImportSupplementaryCommandValidator
 
 public sealed class UpdateOceanImportSupplementaryCommandHandler(
     ICustomsShipmentRepository customsShipmentRepository,
-    IOceanImportHouseRepository oceanImportHouseRepository,
     IOceanImportSupplementaryRepository supplementaryRepository,
     ICurrentUser currentUser)
     : IRequestHandler<UpdateOceanImportSupplementaryCommand, Result>
@@ -92,9 +91,9 @@ public sealed class UpdateOceanImportSupplementaryCommandHandler(
         if (shipment.IsDeleted)
             return Result.Failure("Inactive customs shipments are read-only.");
 
-        var houseIds = await oceanImportHouseRepository.GetHouseIdsAsync(shipment.Id, ct);
+        var houseIds = shipment.Houses.Select(x => x.Id).ToHashSet();
 
-        if (cmd.Houses.Count != houseIds.Count || !houseIds.ToHashSet().SetEquals(cmd.Houses.Select(x => x.HouseId)))
+        if (cmd.Houses.Count != houseIds.Count || !houseIds.SetEquals(cmd.Houses.Select(x => x.HouseId)))
             return Result.Failure("The houses sent do not match the houses of this shipment.");
 
         var supplementary = new OceanImportSupplementary

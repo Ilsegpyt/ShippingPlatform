@@ -110,8 +110,15 @@ public interface ICustomsShipmentRepository
         Guid id,
         CancellationToken ct = default);
 
+    // House ids in order, also for Inactive shipments. Empty for reports without houses.
+    Task<IReadOnlyList<Guid>> GetHouseIdsAsync(
+        Guid shipmentId,
+        CancellationToken ct = default);
+
+    // History of one house; houseId is null for reports without houses.
     Task<IReadOnlyList<CustomsUpdateLog>> GetUpdateLogsAsync(
         Guid shipmentId,
+        Guid? houseId,
         CancellationToken ct = default);
 
     // Uniqueness checks (Open & Closed, same report)
@@ -127,17 +134,25 @@ public interface ICustomsShipmentRepository
         Guid? excludeId = null,
         CancellationToken ct = default);
 
-    Task<bool> AcidNumberExistsAsync(
-        string acidNumber,
+    // Ocean Import: the first of these certificates that an active shipment with the same shipment # already has.
+    Task<string?> FindCertificateWithShipmentNumberAsync(
+        string shipmentNumber,
+        IReadOnlyCollection<string> certificateNumbers,
+        Guid excludeShipmentId,
+        CancellationToken ct = default);
+
+    // The first of these ACID numbers / HB/Ls used by a house of an active shipment.
+    Task<string?> FindExistingAcidNumberAsync(
+        IReadOnlyCollection<string> acidNumbers,
         CancellationToken ct = default);
 
     Task<bool> MblExistsAsync(
         string mbl,
         CancellationToken ct = default);
 
-    Task<bool> HblExistsAsync(
-        string hbl,
-        Guid? excludeId = null,
+    Task<string?> FindExistingHblAsync(
+        IReadOnlyCollection<string> hbls,
+        Guid excludeShipmentId,
         CancellationToken ct = default);
 
     Task<bool> BookingNumberExistsAsync(

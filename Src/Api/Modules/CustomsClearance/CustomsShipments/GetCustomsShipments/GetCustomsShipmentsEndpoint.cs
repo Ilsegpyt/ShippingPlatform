@@ -96,15 +96,12 @@ public static class GetCustomsShipmentsEndpoint
 
                 // Same shipment JSON as before, plus "alerts", "shipmentType", "factory" and "houses" on every row.
                 var page = result.Value;
-                var breakdowns = await sender.Send(
-                    new GetOceanImportBreakdownsQuery(page.Items.Select(x => x.Shipment).ToList()),
-                    ct);
                 var items = page.Items
                     .Select(item =>
                     {
                         var row = JsonSerializer.SerializeToNode(item.Shipment, options)!.AsObject();
                         row["alerts"] = JsonSerializer.SerializeToNode(item.Alerts, options);
-                        return row.AddBreakdown(breakdowns.GetValueOrDefault(item.Shipment.Id), options);
+                        return row.AddBreakdown(OceanImportBreakdownDto.From(item.Shipment), options);
                     })
                     .ToList();
 

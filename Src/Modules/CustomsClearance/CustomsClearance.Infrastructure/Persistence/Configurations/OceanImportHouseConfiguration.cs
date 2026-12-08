@@ -26,9 +26,6 @@ public class OceanImportHouseConfiguration
 
         builder.HasKey(x => x.Id);
 
-        // The factory name comes from CustomsClientFactories through FactoryId.
-        builder.Ignore(x => x.Factory);
-
         builder.Property(x => x.IsDeleted)
             .HasDefaultValue(false)
             .IsRequired();
@@ -79,12 +76,7 @@ public class OceanImportHouseConfiguration
 
         builder.HasIndex(x => x.ClientId);
 
-        builder.HasOne<CustomsShipment>()
-            .WithMany()
-            .HasForeignKey(x => x.ShipmentId)
-            .OnDelete(DeleteBehavior.Cascade);
-
-        builder.HasOne<CustomsClientFactory>()
+        builder.HasOne(x => x.Factory)
             .WithMany()
             .HasForeignKey(x => x.FactoryId)
             .OnDelete(DeleteBehavior.Restrict);

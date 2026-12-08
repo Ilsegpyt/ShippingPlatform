@@ -29,6 +29,39 @@ public class CustomsClearanceDbContext : DbContext, ICustomsClearanceUnitOfWork
     public DbSet<CustomsFinanceApprovalBatchItem> CustomsFinanceApprovalBatchItems => Set<CustomsFinanceApprovalBatchItem>();
     public DbSet<CustomsFinanceApprovalBatchItemLine> CustomsFinanceApprovalBatchItemLines => Set<CustomsFinanceApprovalBatchItemLine>();
 
+    // Houses may exchange HB/Ls in one save. SQL Server checks the unique index after each UPDATE, so an HB/L that
+    // moves to another house is cleared first, in the same transaction.
+    public override async Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
+    {
+        var changed = ChangeTracker.Entries<OceanImportHouse>()
+            .Where(x => x.State == EntityState.Modified && x.Property(h => h.Hbl).IsModified)
+            .ToList();
+
+        var newHbls = changed
+            .Select(x => x.Entity.Hbl)
+            .OfType<string>()
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+        var movedFrom = changed
+            .Where(x => x.Property(h => h.Hbl).OriginalValue is { } old && newHbls.Contains(old))
+            .Select(x => x.Entity.Id)
+            .ToList();
+
+        if (movedFrom.Count == 0)
+            return await base.SaveChangesAsync(cancellationToken);
+
+        await using var transaction = await Database.BeginTransactionAsync(cancellationToken);
+
+        await OceanImportHouses
+            .Where(x => movedFrom.Contains(x.Id))
+            .ExecuteUpdateAsync(x => x.SetProperty(h => h.Hbl, (string?)null), cancellationToken);
+
+        var saved = await base.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+
+        return saved;
+    }
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);

@@ -1,5 +1,6 @@
 using BuildingBlocks.Application;
 using BuildingBlocks.Application.Abstractions;
+using CustomsClearance.Application.Abstractions;
 using CustomsClearance.Application.Abstractions.Repositories;
 using CustomsClearance.Domain.Entities;
 using CustomsClearance.Domain.Enums;
@@ -34,8 +35,8 @@ public sealed class AddOceanImportDocsUpdateCommandValidator
 
 public sealed class AddOceanImportDocsUpdateCommandHandler(
     ICustomsShipmentRepository customsShipmentRepository,
-    IOceanImportHouseRepository oceanImportHouseRepository,
     IOceanImportSupplementaryRepository supplementaryRepository,
+    ICustomsClearanceUnitOfWork customsClearanceUnitOfWork,
     ICurrentUser currentUser)
     : IRequestHandler<AddOceanImportDocsUpdateCommand, Result>
 {
@@ -51,22 +52,19 @@ public sealed class AddOceanImportDocsUpdateCommandHandler(
         if (shipment.IsDeleted)
             return Result.Failure("Inactive customs shipments are read-only.");
 
-        var houseIds = await oceanImportHouseRepository.GetHouseIdsAsync(shipment.Id, ct);
-
-        if (!houseIds.Contains(cmd.HouseId))
+        if (shipment.Houses.All(x => x.Id != cmd.HouseId))
             return Result.Failure("House was not found.");
 
-        await supplementaryRepository.AddDocsUpdateAsync(
+        supplementaryRepository.AddDocsUpdate(
             new OceanImportDocsUpdate
             {
-                Id = Guid.NewGuid(),
-                ShipmentId = shipment.Id,
                 HouseId = cmd.HouseId,
                 UpdateText = cmd.UpdateText.Trim(),
                 UpdatedAtUtc = DateTime.UtcNow,
                 UpdatedBy = await currentUser.GetUserNameAsync(ct)
-            },
-            ct);
+            });
+
+        await customsClearanceUnitOfWork.SaveChangesAsync(ct);
 
         return Result.Success();
     }

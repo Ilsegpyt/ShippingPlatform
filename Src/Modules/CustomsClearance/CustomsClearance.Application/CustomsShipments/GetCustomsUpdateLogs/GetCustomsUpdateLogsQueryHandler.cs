@@ -6,8 +6,7 @@ using MediatR;
 namespace CustomsClearance.Application.CustomsShipments.GetCustomsUpdateLogs;
 
 public sealed class GetCustomsUpdateLogsQueryHandler(
-    ICustomsShipmentRepository customsShipmentRepository,
-    IOceanImportHouseRepository oceanImportHouseRepository)
+    ICustomsShipmentRepository customsShipmentRepository)
     : IRequestHandler<
         GetCustomsUpdateLogsQuery,
         Result<IReadOnlyList<CustomsUpdateLog>>>
@@ -20,21 +19,15 @@ public sealed class GetCustomsUpdateLogsQueryHandler(
         if (!await customsShipmentRepository.ExistsIncludingInactiveAsync(query.ShipmentId, ct))
             return Result.Failure<IReadOnlyList<CustomsUpdateLog>>("Customs shipment was not found.");
 
-        if (query.HouseId is { } houseId)
-        {
-            var breakdown = await oceanImportHouseRepository.GetByShipmentIdAsync(query.ShipmentId, ct);
-            var house = breakdown?.Houses.SingleOrDefault(x => x.Id == houseId);
+        // Ocean Import history is per house, the first one when none is named. Other reports have no houses.
+        var houseIds = await customsShipmentRepository.GetHouseIdsAsync(query.ShipmentId, ct);
 
-            if (house is null)
-                return Result.Failure<IReadOnlyList<CustomsUpdateLog>>("House was not found.");
+        if (query.HouseId is { } requested && !houseIds.Contains(requested))
+            return Result.Failure<IReadOnlyList<CustomsUpdateLog>>("House was not found.");
 
-            // The first house uses the shipment's own history below.
-            if (!house.IsFirst)
-                return Result.Success<IReadOnlyList<CustomsUpdateLog>>(
-                    house.UpdateLogs.OrderByDescending(x => x.UpdatedAtUtc).ToList());
-        }
+        var houseId = query.HouseId ?? (houseIds.Count > 0 ? houseIds[0] : null);
 
-        var logs = await customsShipmentRepository.GetUpdateLogsAsync(query.ShipmentId, ct);
+        var logs = await customsShipmentRepository.GetUpdateLogsAsync(query.ShipmentId, houseId, ct);
 
         return Result.Success(logs);
     }

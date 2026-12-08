@@ -13,9 +13,6 @@ public class OceanImportDocsUpdateConfiguration
 
         builder.HasKey(x => x.Id);
 
-        // The house already knows its shipment.
-        builder.Ignore(x => x.ShipmentId);
-
         builder.Property(x => x.UpdateText)
             .HasMaxLength(4000)
             .IsRequired();

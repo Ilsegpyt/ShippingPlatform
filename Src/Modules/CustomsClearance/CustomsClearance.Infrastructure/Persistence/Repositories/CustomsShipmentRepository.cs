@@ -81,6 +81,8 @@ public sealed class CustomsShipmentRepository(CustomsClearanceDbContext dbContex
             .Include(x => x.OceanExportDetails)
             .Include(x => x.DomesticImportDetails)
             .Include(x => x.Containers.OrderBy(c => c.Ordinal))
+            .Include(x => x.Houses.OrderBy(h => h.Ordinal))
+                .ThenInclude(h => h.Factory)
             .AsSplitQuery()
             .Skip((pageNumber - 1) * pageSize)
             .Take(pageSize)
@@ -375,6 +377,8 @@ public sealed class CustomsShipmentRepository(CustomsClearanceDbContext dbContex
             .Include(x => x.OceanExportDetails)
             .Include(x => x.DomesticImportDetails)
             .Include(x => x.Containers.OrderBy(c => c.Ordinal))
+            .Include(x => x.Houses.OrderBy(h => h.Ordinal))
+                .ThenInclude(h => h.Factory)
             .AsSplitQuery()
             .FirstOrDefaultAsync(x => x.Id == id, ct);
     }
@@ -388,6 +392,7 @@ public sealed class CustomsShipmentRepository(CustomsClearanceDbContext dbContex
             .Include(x => x.OceanExportDetails)
             .Include(x => x.DomesticImportDetails)
             .Include(x => x.Containers)
+            .Include(x => x.Houses)
             .AsSplitQuery()
             .FirstOrDefaultAsync(x => x.Id == id, ct);
     }
@@ -424,13 +429,25 @@ public sealed class CustomsShipmentRepository(CustomsClearanceDbContext dbContex
             .AnyAsync(x => x.Id == id, ct);
     }
 
+    public async Task<IReadOnlyList<Guid>> GetHouseIdsAsync(
+        Guid shipmentId,
+        CancellationToken ct = default)
+    {
+        return await dbContext.OceanImportHouses
+            .Where(x => x.ShipmentId == shipmentId)
+            .OrderBy(x => x.Ordinal)
+            .Select(x => x.Id)
+            .ToListAsync(ct);
+    }
+
     public async Task<IReadOnlyList<CustomsUpdateLog>> GetUpdateLogsAsync(
         Guid shipmentId,
+        Guid? houseId,
         CancellationToken ct = default)
     {
         return await dbContext.CustomsUpdateLogs
             .AsNoTracking()
-            .Where(x => x.ShipmentId == shipmentId)
+            .Where(x => x.ShipmentId == shipmentId && x.HouseId == houseId)
             .OrderByDescending(x => x.UpdatedAtUtc)
             .ToListAsync(ct);
     }
@@ -463,12 +480,30 @@ public sealed class CustomsShipmentRepository(CustomsClearanceDbContext dbContex
                 ct);
     }
 
-    public async Task<bool> AcidNumberExistsAsync(
-        string acidNumber,
+    public async Task<string?> FindCertificateWithShipmentNumberAsync(
+        string shipmentNumber,
+        IReadOnlyCollection<string> certificateNumbers,
+        Guid excludeShipmentId,
         CancellationToken ct = default)
     {
-        return await dbContext.CustomsShipments
-            .AnyAsync(x => x.OceanImportDetails != null && x.OceanImportDetails.AcidNumber == acidNumber, ct);
+        return await (
+                from h in dbContext.OceanImportHouses
+                join s in dbContext.CustomsShipments on h.ShipmentId equals s.Id
+                where certificateNumbers.Contains(h.CertificateNumber!) &&
+                      s.ShipmentNumber == shipmentNumber &&
+                      s.Id != excludeShipmentId
+                select h.CertificateNumber)
+            .FirstOrDefaultAsync(ct);
+    }
+
+    public async Task<string?> FindExistingAcidNumberAsync(
+        IReadOnlyCollection<string> acidNumbers,
+        CancellationToken ct = default)
+    {
+        return await dbContext.OceanImportHouses
+            .Where(x => !x.IsDeleted && acidNumbers.Contains(x.AcidNumber!))
+            .Select(x => x.AcidNumber)
+            .FirstOrDefaultAsync(ct);
     }
 
     public async Task<bool> MblExistsAsync(
@@ -479,13 +514,15 @@ public sealed class CustomsShipmentRepository(CustomsClearanceDbContext dbContex
             .AnyAsync(x => x.OceanImportDetails != null && x.OceanImportDetails.Mbl == mbl, ct);
     }
 
-    public async Task<bool> HblExistsAsync(
-        string hbl,
-        Guid? excludeId = null,
+    public async Task<string?> FindExistingHblAsync(
+        IReadOnlyCollection<string> hbls,
+        Guid excludeShipmentId,
         CancellationToken ct = default)
     {
-        return await dbContext.CustomsShipments
-            .AnyAsync(x => x.OceanImportDetails != null && x.OceanImportDetails.Hbl == hbl && x.Id != excludeId, ct);
+        return await dbContext.OceanImportHouses
+            .Where(x => !x.IsDeleted && x.ShipmentId != excludeShipmentId && hbls.Contains(x.Hbl!))
+            .Select(x => x.Hbl)
+            .FirstOrDefaultAsync(ct);
     }
 
     public async Task<bool> BookingNumberExistsAsync(

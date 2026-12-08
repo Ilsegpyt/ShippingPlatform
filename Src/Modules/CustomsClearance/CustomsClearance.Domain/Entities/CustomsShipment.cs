@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using CustomsClearance.Domain.Enums;
 
 namespace CustomsClearance.Domain.Entities;
@@ -85,6 +86,7 @@ public class CustomsShipment
         if (OceanImportDetails is not null) OceanImportDetails.IsDeleted = true;
         if (OceanExportDetails is not null) OceanExportDetails.IsDeleted = true;
         if (DomesticImportDetails is not null) DomesticImportDetails.IsDeleted = true;
+        foreach (var house in Houses) house.IsDeleted = true;
     }
 
     public OceanImportDetails? OceanImportDetails { get; set; }
@@ -92,5 +94,28 @@ public class CustomsShipment
     public DomesticImportDetails? DomesticImportDetails { get; set; }
 
     public List<CustomsContainer> Containers { get; set; } = new();
+
+    // Ocean Import only. Not serialized: the API adds the houses in their own shape (OceanImportBreakdownJson).
+    [JsonIgnore]
+    public List<OceanImportHouse> Houses { get; set; } = new();
+
+    // Keeps the older single-house columns equal to the first house until nothing reads them any more.
+    public void CopyFirstHouseToShipment()
+    {
+        var house = Houses.Single(x => x.IsFirst);
+        var details = OceanImportDetails!;
+
+        ClientId = house.ClientId;
+        CertificateNumber = house.CertificateNumber;
+        LatestUpdate = house.LatestUpdate;
+        details.AcidNumber = house.AcidNumber;
+        details.Track = house.Track;
+        details.CustomsDeclarations = house.CustomsDeclarations;
+        details.Hbl = house.Hbl;
+        details.Commodity = house.Commodity;
+        details.MissingDocs = house.MissingDocs;
+        details.InspectionDate = house.InspectionDate;
+        details.CurrentStage = house.CurrentStage;
+    }
     public List<CustomsUpdateLog> UpdateLogs { get; set; } = new();
 }
