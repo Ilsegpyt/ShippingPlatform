@@ -1679,12 +1679,15 @@ IF NOT EXISTS (
 )
 BEGIN
 
+    -- EXEC: IsDeleted is added in this same batch, so the UPDATE must compile only when it runs.
+    EXEC(N'
     UPDATE d SET d.IsDeleted = 1 FROM customs.OceanImportDetails d
         INNER JOIN customs.CustomsShipments s ON s.Id = d.ShipmentId WHERE s.IsDeleted = 1;
     UPDATE d SET d.IsDeleted = 1 FROM customs.OceanExportDetails d
         INNER JOIN customs.CustomsShipments s ON s.Id = d.ShipmentId WHERE s.IsDeleted = 1;
     UPDATE d SET d.IsDeleted = 1 FROM customs.DomesticImportDetails d
         INNER JOIN customs.CustomsShipments s ON s.Id = d.ShipmentId WHERE s.IsDeleted = 1;
+    ');
 END;
 
 IF NOT EXISTS (
@@ -1814,6 +1817,580 @@ IF NOT EXISTS (
 BEGIN
     INSERT INTO [__EFMigrationsHistory] ([MigrationId], [ProductVersion])
     VALUES (N'20261207073801_AddCustomsFinanceReturned', N'10.0.12');
+END;
+
+COMMIT;
+GO
+
+
+
+/* ===========================================================================
+   Added by update-db-scripts.ps1: 2026-12-09 12:29:56
+   =========================================================================== */
+
+BEGIN TRANSACTION;
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261207155341_AddCustomsClientFactories'
+)
+BEGIN
+    CREATE TABLE [customs].[CustomsClientFactories] (
+        [Id] uniqueidentifier NOT NULL,
+        [ClientId] uniqueidentifier NOT NULL,
+        [Name] nvarchar(100) NOT NULL,
+        CONSTRAINT [PK_CustomsClientFactories] PRIMARY KEY ([Id])
+    );
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261207155341_AddCustomsClientFactories'
+)
+BEGIN
+    CREATE UNIQUE INDEX [IX_CustomsClientFactories_ClientId_Name] ON [customs].[CustomsClientFactories] ([ClientId], [Name]);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261207155341_AddCustomsClientFactories'
+)
+BEGIN
+    INSERT INTO [__EFMigrationsHistory] ([MigrationId], [ProductVersion])
+    VALUES (N'20261207155341_AddCustomsClientFactories', N'10.0.12');
+END;
+
+COMMIT;
+GO
+
+BEGIN TRANSACTION;
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261208090305_AddOceanImportHousesAndSupplementary'
+)
+BEGIN
+    ALTER TABLE [customs].[OceanImportDetails] ADD [ShipmentType] nvarchar(20) NULL;
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261208090305_AddOceanImportHousesAndSupplementary'
+)
+BEGIN
+    ALTER TABLE [customs].[OceanImportDetails] ADD [StorageFreeTime] int NULL;
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261208090305_AddOceanImportHousesAndSupplementary'
+)
+BEGIN
+    ALTER TABLE [customs].[CustomsUpdateLogs] ADD [HouseId] uniqueidentifier NULL;
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261208090305_AddOceanImportHousesAndSupplementary'
+)
+BEGIN
+    CREATE TABLE [customs].[OceanImportHouses] (
+        [Id] uniqueidentifier NOT NULL,
+        [ShipmentId] uniqueidentifier NOT NULL,
+        [IsDeleted] bit NOT NULL DEFAULT CAST(0 AS bit),
+        [Ordinal] smallint NOT NULL,
+        [ClientId] uniqueidentifier NOT NULL,
+        [FactoryId] uniqueidentifier NULL,
+        [AcidNumber] nvarchar(19) NULL,
+        [CertificateNumber] nvarchar(120) NULL,
+        [Track] nvarchar(30) NULL,
+        [CustomsDeclarations] nvarchar(500) NULL,
+        [Hbl] nvarchar(120) NULL,
+        [Commodity] nvarchar(500) NULL,
+        [MissingDocs] nvarchar(2000) NULL,
+        [InspectionDate] date NULL,
+        [CurrentStage] nvarchar(200) NULL,
+        [LatestUpdate] nvarchar(max) NULL,
+        CONSTRAINT [PK_OceanImportHouses] PRIMARY KEY ([Id]),
+        CONSTRAINT [CK_OceanImportHouses_AcidNumber] CHECK ([AcidNumber] IS NULL OR (LEN([AcidNumber]) = 19 AND [AcidNumber] NOT LIKE '%[^0-9]%')),
+        CONSTRAINT [CK_OceanImportHouses_Ordinal] CHECK ([Ordinal] >= 1),
+        CONSTRAINT [CK_OceanImportHouses_Track] CHECK ([Track] IS NULL OR [Track] IN ('Blue', 'Yellow', 'Green', 'Red', 'GreenImports')),
+        CONSTRAINT [FK_OceanImportHouses_CustomsClientFactories_FactoryId] FOREIGN KEY ([FactoryId]) REFERENCES [customs].[CustomsClientFactories] ([Id]) ON DELETE NO ACTION,
+        CONSTRAINT [FK_OceanImportHouses_CustomsShipments_ShipmentId] FOREIGN KEY ([ShipmentId]) REFERENCES [customs].[CustomsShipments] ([Id]) ON DELETE CASCADE
+    );
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261208090305_AddOceanImportHousesAndSupplementary'
+)
+BEGIN
+    CREATE TABLE [customs].[OceanImportSupplementary] (
+        [ShipmentId] uniqueidentifier NOT NULL,
+        [Incoterms] nvarchar(10) NULL,
+        [Pol] nvarchar(200) NULL,
+        [CustomsStartDate] date NULL,
+        [CustomsReleasedDate] date NULL,
+        [DeliverToFactoryDate] date NULL,
+        [DthcPaidDate] date NULL,
+        [Version] int NOT NULL,
+        [UpdatedAtUtc] datetime2 NULL,
+        [UpdatedBy] nvarchar(200) NULL,
+        CONSTRAINT [PK_OceanImportSupplementary] PRIMARY KEY ([ShipmentId]),
+        CONSTRAINT [FK_OceanImportSupplementary_CustomsShipments_ShipmentId] FOREIGN KEY ([ShipmentId]) REFERENCES [customs].[CustomsShipments] ([Id]) ON DELETE CASCADE
+    );
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261208090305_AddOceanImportHousesAndSupplementary'
+)
+BEGIN
+    CREATE TABLE [customs].[OceanImportDocsUpdates] (
+        [Id] uniqueidentifier NOT NULL,
+        [HouseId] uniqueidentifier NOT NULL,
+        [UpdateText] nvarchar(4000) NOT NULL,
+        [UpdatedAtUtc] datetime2 NOT NULL,
+        [UpdatedBy] nvarchar(200) NOT NULL,
+        CONSTRAINT [PK_OceanImportDocsUpdates] PRIMARY KEY ([Id]),
+        CONSTRAINT [FK_OceanImportDocsUpdates_OceanImportHouses_HouseId] FOREIGN KEY ([HouseId]) REFERENCES [customs].[OceanImportHouses] ([Id]) ON DELETE CASCADE
+    );
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261208090305_AddOceanImportHousesAndSupplementary'
+)
+BEGIN
+    CREATE TABLE [customs].[OceanImportHouseSupplementary] (
+        [HouseId] uniqueidentifier NOT NULL,
+        [Shipper] nvarchar(300) NULL,
+        [Invoice] nvarchar(200) NULL,
+        [CiValueUsd] decimal(15,2) NULL,
+        [ReceivedDocs] nvarchar(2000) NULL,
+        [ReceivedForm4Date] date NULL,
+        [UnreceivedDocs] nvarchar(2000) NULL,
+        CONSTRAINT [PK_OceanImportHouseSupplementary] PRIMARY KEY ([HouseId]),
+        CONSTRAINT [CK_OceanImportHouseSupplementary_CiValueUsd] CHECK ([CiValueUsd] IS NULL OR [CiValueUsd] >= 0),
+        CONSTRAINT [FK_OceanImportHouseSupplementary_OceanImportHouses_HouseId] FOREIGN KEY ([HouseId]) REFERENCES [customs].[OceanImportHouses] ([Id]) ON DELETE CASCADE
+    );
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261208090305_AddOceanImportHousesAndSupplementary'
+)
+BEGIN
+    EXEC(N'ALTER TABLE [customs].[OceanImportDetails] ADD CONSTRAINT [CK_OceanImportDetails_ShipmentType] CHECK ([ShipmentType] IS NULL OR [ShipmentType] IN (''BackToBack'', ''Direct'', ''Consolidation'', ''Lcl''))');
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261208090305_AddOceanImportHousesAndSupplementary'
+)
+BEGIN
+    EXEC(N'ALTER TABLE [customs].[OceanImportDetails] ADD CONSTRAINT [CK_OceanImportDetails_StorageFreeTime] CHECK ([StorageFreeTime] IS NULL OR [StorageFreeTime] >= 0)');
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261208090305_AddOceanImportHousesAndSupplementary'
+)
+BEGIN
+    CREATE INDEX [IX_CustomsUpdateLogs_HouseId] ON [customs].[CustomsUpdateLogs] ([HouseId]);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261208090305_AddOceanImportHousesAndSupplementary'
+)
+BEGIN
+    CREATE INDEX [IX_OceanImportDocsUpdates_HouseId_UpdatedAtUtc] ON [customs].[OceanImportDocsUpdates] ([HouseId], [UpdatedAtUtc]);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261208090305_AddOceanImportHousesAndSupplementary'
+)
+BEGIN
+    CREATE INDEX [IX_OceanImportHouses_CertificateNumber] ON [customs].[OceanImportHouses] ([CertificateNumber]);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261208090305_AddOceanImportHousesAndSupplementary'
+)
+BEGIN
+    CREATE INDEX [IX_OceanImportHouses_ClientId] ON [customs].[OceanImportHouses] ([ClientId]);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261208090305_AddOceanImportHousesAndSupplementary'
+)
+BEGIN
+    CREATE INDEX [IX_OceanImportHouses_FactoryId] ON [customs].[OceanImportHouses] ([FactoryId]);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261208090305_AddOceanImportHousesAndSupplementary'
+)
+BEGIN
+    CREATE UNIQUE INDEX [IX_OceanImportHouses_ShipmentId_Ordinal] ON [customs].[OceanImportHouses] ([ShipmentId], [Ordinal]);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261208090305_AddOceanImportHousesAndSupplementary'
+)
+BEGIN
+    EXEC(N'CREATE UNIQUE INDEX [UX_OceanImportHouses_AcidNumber] ON [customs].[OceanImportHouses] ([AcidNumber]) WHERE [IsDeleted] = 0 AND [AcidNumber] IS NOT NULL AND [AcidNumber] <> ''''');
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261208090305_AddOceanImportHousesAndSupplementary'
+)
+BEGIN
+    EXEC(N'CREATE UNIQUE INDEX [UX_OceanImportHouses_Hbl] ON [customs].[OceanImportHouses] ([Hbl]) WHERE [IsDeleted] = 0 AND [Hbl] IS NOT NULL AND [Hbl] <> ''''');
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261208090305_AddOceanImportHousesAndSupplementary'
+)
+BEGIN
+    ALTER TABLE [customs].[CustomsUpdateLogs] ADD CONSTRAINT [FK_CustomsUpdateLogs_OceanImportHouses_HouseId] FOREIGN KEY ([HouseId]) REFERENCES [customs].[OceanImportHouses] ([Id]);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261208090305_AddOceanImportHousesAndSupplementary'
+)
+BEGIN
+    EXEC(N'
+    INSERT INTO [customs].[OceanImportHouses]
+        ([Id], [ShipmentId], [IsDeleted], [Ordinal], [ClientId], [FactoryId], [AcidNumber], [CertificateNumber],
+         [Track], [CustomsDeclarations], [Hbl], [Commodity], [MissingDocs], [InspectionDate], [CurrentStage], [LatestUpdate])
+    SELECT
+        s.[Id], s.[Id], s.[IsDeleted], 1, s.[ClientId], NULL, d.[AcidNumber], s.[CertificateNumber],
+        d.[Track], d.[CustomsDeclarations], d.[Hbl], d.[Commodity], d.[MissingDocs], d.[InspectionDate], d.[CurrentStage], s.[LatestUpdate]
+    FROM [customs].[CustomsShipments] s
+    INNER JOIN [customs].[OceanImportDetails] d ON d.[ShipmentId] = s.[Id]
+    WHERE s.[ReportType] = N''OceanImport'';
+
+    UPDATE l
+    SET l.[HouseId] = h.[Id]
+    FROM [customs].[CustomsUpdateLogs] l
+    INNER JOIN [customs].[OceanImportHouses] h ON h.[ShipmentId] = l.[ShipmentId];
+    ');
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261208090305_AddOceanImportHousesAndSupplementary'
+)
+BEGIN
+    INSERT INTO [__EFMigrationsHistory] ([MigrationId], [ProductVersion])
+    VALUES (N'20261208090305_AddOceanImportHousesAndSupplementary', N'10.0.12');
+END;
+
+COMMIT;
+GO
+
+BEGIN TRANSACTION;
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261208100309_AllowRepeatedOceanImportCertificates'
+)
+BEGIN
+    DROP INDEX [UX_CustomsShipments_ReportType_CertificateNumber] ON [customs].[CustomsShipments];
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261208100309_AllowRepeatedOceanImportCertificates'
+)
+BEGIN
+    EXEC(N'CREATE UNIQUE INDEX [UX_CustomsShipments_ReportType_CertificateNumber] ON [customs].[CustomsShipments] ([ReportType], [CertificateNumber]) WHERE [IsDeleted] = 0 AND [ReportType] <> ''OceanImport'' AND [CertificateNumber] IS NOT NULL AND [CertificateNumber] <> ''''');
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261208100309_AllowRepeatedOceanImportCertificates'
+)
+BEGIN
+    INSERT INTO [__EFMigrationsHistory] ([MigrationId], [ProductVersion])
+    VALUES (N'20261208100309_AllowRepeatedOceanImportCertificates', N'10.0.12');
+END;
+
+COMMIT;
+GO
+
+BEGIN TRANSACTION;
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261208101002_AddHouseToReleaseFinance'
+)
+BEGIN
+    DROP INDEX [UX_CustomsFinanceRequests_ShipmentId_Kind] ON [customs].[CustomsFinanceRequests];
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261208101002_AddHouseToReleaseFinance'
+)
+BEGIN
+    ALTER TABLE [customs].[CustomsFinanceRequests] ADD [HouseId] uniqueidentifier NULL;
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261208101002_AddHouseToReleaseFinance'
+)
+BEGIN
+    ALTER TABLE [customs].[CustomsFinanceApprovalBatchItems] ADD [HouseId] uniqueidentifier NULL;
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261208101002_AddHouseToReleaseFinance'
+)
+BEGIN
+    -- EXEC: HouseId is added in this same batch, so the UPDATE must compile only when it runs.
+    EXEC(N'
+    UPDATE r SET r.[HouseId] = h.[Id]
+    FROM [customs].[CustomsFinanceRequests] r
+    JOIN [customs].[OceanImportHouses] h ON h.[ShipmentId] = r.[ShipmentId] AND h.[Ordinal] = 1
+    WHERE r.[Kind] = ''Release'';
+    ');
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261208101002_AddHouseToReleaseFinance'
+)
+BEGIN
+    -- EXEC: HouseId is added in this same batch, so the UPDATE must compile only when it runs.
+    EXEC(N'
+    UPDATE i SET i.[HouseId] = h.[Id]
+    FROM [customs].[CustomsFinanceApprovalBatchItems] i
+    JOIN [customs].[CustomsFinanceApprovalBatches] b ON b.[Id] = i.[BatchId] AND b.[Kind] = ''Release''
+    JOIN [customs].[OceanImportHouses] h ON h.[ShipmentId] = i.[ShipmentId] AND h.[Ordinal] = 1;
+    ');
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261208101002_AddHouseToReleaseFinance'
+)
+BEGIN
+    CREATE INDEX [IX_CustomsFinanceRequests_HouseId] ON [customs].[CustomsFinanceRequests] ([HouseId]);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261208101002_AddHouseToReleaseFinance'
+)
+BEGIN
+    CREATE UNIQUE INDEX [UX_CustomsFinanceRequests_ShipmentId_Kind_HouseId] ON [customs].[CustomsFinanceRequests] ([ShipmentId], [Kind], [HouseId]);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261208101002_AddHouseToReleaseFinance'
+)
+BEGIN
+    EXEC(N'ALTER TABLE [customs].[CustomsFinanceRequests] ADD CONSTRAINT [CK_CustomsFinanceRequests_HouseId] CHECK (([Kind] = ''Arrival'' AND [HouseId] IS NULL) OR ([Kind] = ''Release'' AND [HouseId] IS NOT NULL))');
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261208101002_AddHouseToReleaseFinance'
+)
+BEGIN
+    ALTER TABLE [customs].[CustomsFinanceRequests] ADD CONSTRAINT [FK_CustomsFinanceRequests_OceanImportHouses_HouseId] FOREIGN KEY ([HouseId]) REFERENCES [customs].[OceanImportHouses] ([Id]);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261208101002_AddHouseToReleaseFinance'
+)
+BEGIN
+    INSERT INTO [__EFMigrationsHistory] ([MigrationId], [ProductVersion])
+    VALUES (N'20261208101002_AddHouseToReleaseFinance', N'10.0.12');
+END;
+
+COMMIT;
+GO
+
+BEGIN TRANSACTION;
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261208120539_DropFirstHouseColumnsFromOceanImportDetails'
+)
+BEGIN
+    EXEC(N'
+    IF EXISTS (
+        SELECT ShipmentId, AcidNumber, Hbl, CustomsDeclarations, Commodity, MissingDocs, Track, InspectionDate, CurrentStage
+        FROM customs.OceanImportDetails
+        EXCEPT
+        SELECT ShipmentId, AcidNumber, Hbl, CustomsDeclarations, Commodity, MissingDocs, Track, InspectionDate, CurrentStage
+        FROM customs.OceanImportHouses
+        WHERE Ordinal = 1)
+        THROW 50001, ''OceanImportDetails differs from the first house of at least one shipment.'', 1;');
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261208120539_DropFirstHouseColumnsFromOceanImportDetails'
+)
+BEGIN
+    DROP INDEX [UX_OceanImportDetails_AcidNumber] ON [customs].[OceanImportDetails];
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261208120539_DropFirstHouseColumnsFromOceanImportDetails'
+)
+BEGIN
+    DROP INDEX [UX_OceanImportDetails_Hbl] ON [customs].[OceanImportDetails];
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261208120539_DropFirstHouseColumnsFromOceanImportDetails'
+)
+BEGIN
+    ALTER TABLE [customs].[OceanImportDetails] DROP CONSTRAINT [CK_OceanImportDetails_AcidNumber];
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261208120539_DropFirstHouseColumnsFromOceanImportDetails'
+)
+BEGIN
+    ALTER TABLE [customs].[OceanImportDetails] DROP CONSTRAINT [CK_OceanImportDetails_Track];
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261208120539_DropFirstHouseColumnsFromOceanImportDetails'
+)
+BEGIN
+    DECLARE @var nvarchar(max);
+    SELECT @var = QUOTENAME([d].[name])
+    FROM [sys].[default_constraints] [d]
+    INNER JOIN [sys].[columns] [c] ON [d].[parent_column_id] = [c].[column_id] AND [d].[parent_object_id] = [c].[object_id]
+    WHERE ([d].[parent_object_id] = OBJECT_ID(N'[customs].[OceanImportDetails]') AND [c].[name] = N'AcidNumber');
+    IF @var IS NOT NULL EXEC(N'ALTER TABLE [customs].[OceanImportDetails] DROP CONSTRAINT ' + @var + ';');
+    ALTER TABLE [customs].[OceanImportDetails] DROP COLUMN [AcidNumber];
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261208120539_DropFirstHouseColumnsFromOceanImportDetails'
+)
+BEGIN
+    DECLARE @var1 nvarchar(max);
+    SELECT @var1 = QUOTENAME([d].[name])
+    FROM [sys].[default_constraints] [d]
+    INNER JOIN [sys].[columns] [c] ON [d].[parent_column_id] = [c].[column_id] AND [d].[parent_object_id] = [c].[object_id]
+    WHERE ([d].[parent_object_id] = OBJECT_ID(N'[customs].[OceanImportDetails]') AND [c].[name] = N'Commodity');
+    IF @var1 IS NOT NULL EXEC(N'ALTER TABLE [customs].[OceanImportDetails] DROP CONSTRAINT ' + @var1 + ';');
+    ALTER TABLE [customs].[OceanImportDetails] DROP COLUMN [Commodity];
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261208120539_DropFirstHouseColumnsFromOceanImportDetails'
+)
+BEGIN
+    DECLARE @var2 nvarchar(max);
+    SELECT @var2 = QUOTENAME([d].[name])
+    FROM [sys].[default_constraints] [d]
+    INNER JOIN [sys].[columns] [c] ON [d].[parent_column_id] = [c].[column_id] AND [d].[parent_object_id] = [c].[object_id]
+    WHERE ([d].[parent_object_id] = OBJECT_ID(N'[customs].[OceanImportDetails]') AND [c].[name] = N'CurrentStage');
+    IF @var2 IS NOT NULL EXEC(N'ALTER TABLE [customs].[OceanImportDetails] DROP CONSTRAINT ' + @var2 + ';');
+    ALTER TABLE [customs].[OceanImportDetails] DROP COLUMN [CurrentStage];
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261208120539_DropFirstHouseColumnsFromOceanImportDetails'
+)
+BEGIN
+    DECLARE @var3 nvarchar(max);
+    SELECT @var3 = QUOTENAME([d].[name])
+    FROM [sys].[default_constraints] [d]
+    INNER JOIN [sys].[columns] [c] ON [d].[parent_column_id] = [c].[column_id] AND [d].[parent_object_id] = [c].[object_id]
+    WHERE ([d].[parent_object_id] = OBJECT_ID(N'[customs].[OceanImportDetails]') AND [c].[name] = N'CustomsDeclarations');
+    IF @var3 IS NOT NULL EXEC(N'ALTER TABLE [customs].[OceanImportDetails] DROP CONSTRAINT ' + @var3 + ';');
+    ALTER TABLE [customs].[OceanImportDetails] DROP COLUMN [CustomsDeclarations];
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261208120539_DropFirstHouseColumnsFromOceanImportDetails'
+)
+BEGIN
+    DECLARE @var4 nvarchar(max);
+    SELECT @var4 = QUOTENAME([d].[name])
+    FROM [sys].[default_constraints] [d]
+    INNER JOIN [sys].[columns] [c] ON [d].[parent_column_id] = [c].[column_id] AND [d].[parent_object_id] = [c].[object_id]
+    WHERE ([d].[parent_object_id] = OBJECT_ID(N'[customs].[OceanImportDetails]') AND [c].[name] = N'Hbl');
+    IF @var4 IS NOT NULL EXEC(N'ALTER TABLE [customs].[OceanImportDetails] DROP CONSTRAINT ' + @var4 + ';');
+    ALTER TABLE [customs].[OceanImportDetails] DROP COLUMN [Hbl];
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261208120539_DropFirstHouseColumnsFromOceanImportDetails'
+)
+BEGIN
+    DECLARE @var5 nvarchar(max);
+    SELECT @var5 = QUOTENAME([d].[name])
+    FROM [sys].[default_constraints] [d]
+    INNER JOIN [sys].[columns] [c] ON [d].[parent_column_id] = [c].[column_id] AND [d].[parent_object_id] = [c].[object_id]
+    WHERE ([d].[parent_object_id] = OBJECT_ID(N'[customs].[OceanImportDetails]') AND [c].[name] = N'InspectionDate');
+    IF @var5 IS NOT NULL EXEC(N'ALTER TABLE [customs].[OceanImportDetails] DROP CONSTRAINT ' + @var5 + ';');
+    ALTER TABLE [customs].[OceanImportDetails] DROP COLUMN [InspectionDate];
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261208120539_DropFirstHouseColumnsFromOceanImportDetails'
+)
+BEGIN
+    DECLARE @var6 nvarchar(max);
+    SELECT @var6 = QUOTENAME([d].[name])
+    FROM [sys].[default_constraints] [d]
+    INNER JOIN [sys].[columns] [c] ON [d].[parent_column_id] = [c].[column_id] AND [d].[parent_object_id] = [c].[object_id]
+    WHERE ([d].[parent_object_id] = OBJECT_ID(N'[customs].[OceanImportDetails]') AND [c].[name] = N'MissingDocs');
+    IF @var6 IS NOT NULL EXEC(N'ALTER TABLE [customs].[OceanImportDetails] DROP CONSTRAINT ' + @var6 + ';');
+    ALTER TABLE [customs].[OceanImportDetails] DROP COLUMN [MissingDocs];
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261208120539_DropFirstHouseColumnsFromOceanImportDetails'
+)
+BEGIN
+    DECLARE @var7 nvarchar(max);
+    SELECT @var7 = QUOTENAME([d].[name])
+    FROM [sys].[default_constraints] [d]
+    INNER JOIN [sys].[columns] [c] ON [d].[parent_column_id] = [c].[column_id] AND [d].[parent_object_id] = [c].[object_id]
+    WHERE ([d].[parent_object_id] = OBJECT_ID(N'[customs].[OceanImportDetails]') AND [c].[name] = N'Track');
+    IF @var7 IS NOT NULL EXEC(N'ALTER TABLE [customs].[OceanImportDetails] DROP CONSTRAINT ' + @var7 + ';');
+    ALTER TABLE [customs].[OceanImportDetails] DROP COLUMN [Track];
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261208120539_DropFirstHouseColumnsFromOceanImportDetails'
+)
+BEGIN
+    INSERT INTO [__EFMigrationsHistory] ([MigrationId], [ProductVersion])
+    VALUES (N'20261208120539_DropFirstHouseColumnsFromOceanImportDetails', N'10.0.12');
 END;
 
 COMMIT;

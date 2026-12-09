@@ -198,3 +198,30 @@ END;
 COMMIT;
 GO
 
+
+
+/* ===========================================================================
+   Added by update-db-scripts.ps1: 2026-12-09 12:26:44
+   =========================================================================== */
+
+BEGIN TRANSACTION;
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261207155328_AddCustomerAbbreviation'
+)
+BEGIN
+    ALTER TABLE [Customers] ADD [Abbreviation] nvarchar(20) NULL;
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261207155328_AddCustomerAbbreviation'
+)
+BEGIN
+    INSERT INTO [__EFMigrationsHistory] ([MigrationId], [ProductVersion])
+    VALUES (N'20261207155328_AddCustomerAbbreviation', N'10.0.12');
+END;
+
+COMMIT;
+GO
+
