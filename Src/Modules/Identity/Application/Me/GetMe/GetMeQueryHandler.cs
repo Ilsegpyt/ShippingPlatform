@@ -19,6 +19,14 @@ public sealed class GetMeQueryHandler(
         GetMeQuery query,
         CancellationToken ct)
     {
+        if (query.ImpersonatedCustomerId is { } impersonatedCustomerId)
+        {
+            return await GetImpersonatedCustomerAsync(
+                query.UserId,
+                impersonatedCustomerId,
+                ct);
+        }
+
         var customer = await customerQueries.GetByUserIdAsync(
             query.UserId,
             ct);
@@ -125,5 +133,46 @@ public sealed class GetMeQueryHandler(
             null,
             role.Name,
             internalPermissions);
+    }
+
+    // A staff member impersonating a customer sees the customer's portal: the customer's
+    // profile and the permissions PermissionAuthorizationHandler grants an impersonation token.
+    private async Task<Result<MeResponse>> GetImpersonatedCustomerAsync(
+        Guid impersonatorUserId,
+        Guid customerId,
+        CancellationToken ct)
+    {
+        var customer = await customerQueries.GetByIdAsync(customerId, ct);
+
+        var owner = customer is { IsActive: true, IsDeleted: false }
+            ? await customerQueries.GetOwnerByCustomerIdAsync(customerId, ct)
+            : null;
+
+        var customerMe = owner is null
+            ? null
+            : await customerQueries.GetMeByUserIdAsync(owner.OwnerUserId, ct);
+
+        if (customerMe is null)
+        {
+            return Result.Failure<MeResponse>(
+                "The impersonated customer account is not available.");
+        }
+
+        var permissions = PermissionCatalog.CustomerOwnerPermissions
+            .Append(PermissionCatalog.ImpersonatedCustomerView)
+            .Select(x => x.Value)
+            .ToList();
+
+        return new MeResponse(
+            impersonatorUserId,
+            customerId,
+            "impersonation",
+            customerId,
+            customerMe.OwnerName,
+            customerMe.OwnerEmail,
+            customerMe.OwnerPhone,
+            customerMe.CompanyName,
+            null,
+            permissions);
     }
 }

@@ -27,9 +27,11 @@ public sealed class EndImpersonationCommandHandler
         EndImpersonationCommand request,
         CancellationToken ct)
     {
-        var auditLog = await _auditLogs.GetByIdAsync(
-            request.AuditLogId,
-            ct);
+        var auditLog = request.AuditLogId is { } auditLogId
+            ? await _auditLogs.GetByIdAsync(auditLogId, ct)
+            : request.CustomerId is { } customerId
+                ? await _auditLogs.GetLatestOpenAsync(request.ImpersonatorUserId, customerId, ct)
+                : null;
 
         if (auditLog is null)
         {

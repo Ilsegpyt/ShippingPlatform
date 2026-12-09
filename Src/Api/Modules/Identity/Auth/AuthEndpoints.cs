@@ -6,6 +6,7 @@ using Identity.Application.Auth.ForgotPassword;
 using Identity.Application.Auth.Login;
 using Identity.Application.Auth.RefreshToken;
 using Identity.Application.Auth.ResetPassword;
+using Api.Modules.Identity.Impersonation;
 using Identity.Infrastructure.Authorization;
 using MediatR;
 
@@ -129,13 +130,23 @@ public static class AuthEndpoints
                 CancellationToken ct) =>
             {
                 var token = httpContext.Request.Cookies[RefreshTokenCookieName];
-                if (!string.IsNullOrWhiteSpace(token))
+
+                // Logging out during impersonation also ends the saved staff session.
+                var originalToken = httpContext.Request.Cookies[
+                    ImpersonationEndpoints.OriginalRefreshTokenCookieName];
+
+                foreach (var refreshToken in new[] { token, originalToken })
                 {
-                    await tokenService.RevokeAsync(token, ct);
-                    await unitOfWork.SaveChangesAsync(ct);
+                    if (!string.IsNullOrWhiteSpace(refreshToken))
+                        await tokenService.RevokeAsync(refreshToken, ct);
                 }
 
+                await unitOfWork.SaveChangesAsync(ct);
+
                 DeleteRefreshTokenCookie(httpContext);
+                ImpersonationEndpoints.DeleteCookie(
+                    httpContext,
+                    ImpersonationEndpoints.OriginalRefreshTokenCookieName);
                 return Results.Ok();
             });
 
@@ -163,6 +174,11 @@ public static class AuthEndpoints
                 ISender sender,
                 CancellationToken ct) =>
             {
+                // An impersonation token carries the staff member's user id, so this would
+                // change the staff member's password, not the customer's.
+                if (httpContext.User.FindFirst("token_type")?.Value == "impersonation")
+                    return Results.BadRequest("Password cannot be changed while impersonating a customer.");
+
                 var userId =
                     ClaimsPrincipalExtensions.GetUserId(
                         httpContext.User);

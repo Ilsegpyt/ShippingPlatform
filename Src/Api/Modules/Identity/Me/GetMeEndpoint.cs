@@ -16,8 +16,13 @@ public static class GetMeEndpoint
         {
             var userId = user.GetUserId();
 
+            Guid? impersonatedCustomerId =
+                user.FindFirstValue("token_type") == "impersonation"
+                    ? user.GetOrganizationId()
+                    : null;
+
             var result = await sender.Send(
-                new GetMeQuery(userId),
+                new GetMeQuery(userId, impersonatedCustomerId),
                 ct);
 
             return result.IsSuccess

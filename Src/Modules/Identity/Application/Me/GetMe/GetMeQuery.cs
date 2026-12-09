@@ -3,7 +3,8 @@ using MediatR;
 
 namespace Identity.Application.Me.GetMe;
 
-public sealed record GetMeQuery(Guid UserId)
+// ImpersonatedCustomerId is set only for an impersonation token (its org_id claim).
+public sealed record GetMeQuery(Guid UserId, Guid? ImpersonatedCustomerId = null)
     : IRequest<Result<MeResponse>>;
 
 public sealed record MeResponse(

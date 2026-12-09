@@ -8,4 +8,6 @@ public interface IImpersonationAuditLogRepository
 
     Task<ImpersonationAuditLog?> GetByIdAsync(Guid id, CancellationToken ct);
 
+    Task<ImpersonationAuditLog?> GetLatestOpenAsync(Guid impersonatorUserId, Guid customerId, CancellationToken ct);
+
 }

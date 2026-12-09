@@ -18,4 +18,15 @@ public sealed class ImpersonationAuditLogRepository(IdentityDbContext dbContext)
         return await dbContext.ImpersonationAuditLogs.FirstOrDefaultAsync(x => x.Id == id, ct);
 
     }
+
+    // TargetCustomerUserId holds the customer id (ImpersonateCustomerCommandHandler passes CustomerId).
+    public async Task<ImpersonationAuditLog?> GetLatestOpenAsync(Guid impersonatorUserId, Guid customerId, CancellationToken ct)
+    {
+        return await dbContext.ImpersonationAuditLogs
+            .Where(x => x.ImpersonatorUserId == impersonatorUserId
+                     && x.TargetCustomerUserId == customerId
+                     && x.EndedAtUtc == null)
+            .OrderByDescending(x => x.StartedAtUtc)
+            .FirstOrDefaultAsync(ct);
+    }
 }

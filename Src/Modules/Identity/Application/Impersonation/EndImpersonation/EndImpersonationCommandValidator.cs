@@ -9,6 +9,7 @@ public sealed class EndImpersonationCommandValidator
     {
         RuleFor(x => x.AuditLogId)
             .NotEmpty()
+            .When(x => x.CustomerId is null)
             .WithMessage("Audit log ID is required.");
 
         RuleFor(x => x.ImpersonatorUserId)
