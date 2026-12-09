@@ -10,13 +10,12 @@ using MediatR;
 
 namespace CustomsClearance.Application.CustomsShipments.CostStatus;
 
-// COST STATUS of a closed Ocean Import shipment: SENT first, then RECEIVED by a different user.
-// Both steps are one-way (no undo). Super Admin is exempt from the different-user rule;
-// the API resolves CallerIsSuperAdmin from the Identity module (this module never reads Identity tables).
+// COST STATUS of a closed Ocean Import shipment: SENT first, then RECEIVED. Both steps are one-way (no undo).
+// The same user may do both (the different-user rule was removed 2026-12-09; who does what is decided later).
 
 public sealed record MarkCustomsCostSentCommand(Guid Id) : IRequest<Result>;
 
-public sealed record MarkCustomsCostReceivedCommand(Guid Id, bool CallerIsSuperAdmin = false) : IRequest<Result>;
+public sealed record MarkCustomsCostReceivedCommand(Guid Id) : IRequest<Result>;
 
 public sealed class MarkCustomsCostSentCommandValidator : AbstractValidator<MarkCustomsCostSentCommand>
 {
@@ -106,14 +105,8 @@ public sealed class MarkCustomsCostReceivedCommandHandler(
         if (shipment.CostReceivedAtUtc is not null)
             return Result.Failure("Cost is already marked as received.");
 
-        var userId = CustomsCostStatusRules.UserId(currentUser);
-        if (!cmd.CallerIsSuperAdmin &&
-            userId is not null &&
-            string.Equals(shipment.CostSentByUserId, userId, StringComparison.OrdinalIgnoreCase))
-            return Result.Failure("A different user must mark the cost as received (you marked it as sent).");
-
         shipment.CostReceivedAtUtc = clock.GetUtcNow().UtcDateTime;
-        shipment.CostReceivedByUserId = userId;
+        shipment.CostReceivedByUserId = CustomsCostStatusRules.UserId(currentUser);
         shipment.CostReceivedByName = await CustomsCostStatusRules.UserNameAsync(currentUser, ct);
 
         await customsClearanceUnitOfWork.SaveChangesAsync(ct);

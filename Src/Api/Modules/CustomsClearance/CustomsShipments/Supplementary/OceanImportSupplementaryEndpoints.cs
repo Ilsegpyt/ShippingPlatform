@@ -6,8 +6,8 @@ using MediatR;
 namespace Api.Modules.CustomsClearance.CustomsShipments.Supplementary;
 
 // Supplementary Data page (Ocean Import, Open and Closed).
-// PROTOTYPE: uses the existing shipment view / edit permissions. Its own permission keys are added in the database
-// phase only, because IdentitySeeder writes every new key to the database on startup.
+// Super Admin ONLY for now (on top of the existing shipment view / edit permissions). Its own permission keys
+// come later; until then every endpoint here also checks ForbidIfNotSuperAdminAsync.
 public static class OceanImportSupplementaryEndpoints
 {
     public static void Map(IEndpointRouteBuilder app)
@@ -67,9 +67,11 @@ public static class OceanImportSupplementaryEndpoints
             }).RequirePermission(PermissionCatalog.CustomsShipmentsEdit);
     }
 
-    // Same access as the shipment itself: report scope, and executives only reach the Closed shipments they created.
+    // Super Admin only for now, plus the same access as the shipment itself: report scope,
+    // and executives only reach the Closed shipments they created.
     private static async Task<IResult?> ForbidAsync(HttpContext http, ISender sender, Guid id, CancellationToken ct) =>
-        await CustomsReportAccess.ForbidIfShipmentNotAllowedAsync(http, sender, id, ct)
+        await CustomsReportAccess.ForbidIfNotSuperAdminAsync(http, ct)
+        ?? await CustomsReportAccess.ForbidIfShipmentNotAllowedAsync(http, sender, id, ct)
         ?? await CustomsReportAccess.ForbidIfClosedNotOwnedAsync(http, sender, id, ct);
 }
 

@@ -26,6 +26,7 @@ public static class SystemRoleNames
         "Export Customs Clearance Operation Executive",
         "Domestic Customs Clearance Operation Executive",
         "Supervisor Customs Clearance Operation",
+        "Customs Clearance Manager",
         "Sales",
         "Viewer",
         "Finance Manager",

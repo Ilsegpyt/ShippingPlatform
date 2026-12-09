@@ -353,14 +353,17 @@ public static class PermissionCatalog
         ReportsDownload
     ];
 
-    // Base customs shipment actions shared by the three scoped executive roles.
+    // Base customs shipment actions shared by the three scoped executive roles
+    // (+ Closed Ocean Import Cost Status Sent / Received).
     private static readonly PermissionKey[] CustomsExecutiveBasePermissions =
     [
         CustomsShipmentsView,
         CustomsShipmentsCreate,
         CustomsShipmentsEdit,
         CustomsShipmentsClose,
-        CustomsShipmentsDelete
+        CustomsShipmentsDelete,
+        CustomsCostStatusSent,
+        CustomsCostStatusReceived
     ];
 
     // Permissions available to Import Customs Clearance Operation Executive (Ocean Import only)
@@ -375,8 +378,8 @@ public static class PermissionCatalog
     public static readonly IReadOnlyCollection<PermissionKey> DomesticCustomsClearanceOperationExecutivePermissions =
         [.. CustomsExecutiveBasePermissions, CustomsDomesticView];
 
-    // Permissions available to Supervisor Customs Clearance Operation: all reports + take over.
-    // Dashboard access (reports.* / customsclearance.dashboard.view) is temporarily NOT granted.
+    // Permissions available to Supervisor Customs Clearance Operation: all reports + take over
+    // + Customs Dashboard + Customs Finance. The Platform Dashboard (reports.*) is temporarily NOT granted.
     public static readonly IReadOnlyCollection<PermissionKey> SupervisorCustomsClearanceOperationPermissions =
     [
         CustomsShipmentsView,
@@ -387,16 +390,42 @@ public static class PermissionCatalog
         CustomsShipmentsTakeOver,
         CustomsOceanImportView,
         CustomsOceanExportView,
-        CustomsDomesticView
+        CustomsDomesticView,
+        CustomsDashboardView,
+        CustomsFinanceView,
+        CustomsFinanceEdit,
+        CustomsCostStatusSent,
+        CustomsCostStatusReceived
     ];
 
-    // Revoked from Supervisor Customs Clearance Operation on already-seeded databases (no dashboard for now).
+    // Revoked from Supervisor Customs Clearance Operation on already-seeded databases (no Platform Dashboard for now).
     public static readonly IReadOnlyCollection<PermissionKey> SupervisorCustomsClearanceOperationRevokedPermissions =
     [
         ReportsView,
         ReportsUpload,
-        ReportsDownload,
-        CustomsDashboardView
+        ReportsDownload
+    ];
+
+    // Permissions available to Customs Clearance Manager: everything in FCL (same as Supervisor Maritime
+    // Transportation) and everything in Customs Clearance. The Supplementary Data page stays Super Admin only
+    // (checked in its endpoints). No FTL.
+    public static readonly IReadOnlyCollection<PermissionKey> CustomsClearanceManagerPermissions =
+    [
+        .. SupervisorMaritimeTransportationPermissions,
+        CustomsShipmentsView,
+        CustomsShipmentsCreate,
+        CustomsShipmentsEdit,
+        CustomsShipmentsClose,
+        CustomsShipmentsDelete,
+        CustomsShipmentsTakeOver,
+        CustomsOceanImportView,
+        CustomsOceanExportView,
+        CustomsDomesticView,
+        CustomsDashboardView,
+        CustomsFinanceView,
+        CustomsFinanceEdit,
+        CustomsCostStatusSent,
+        CustomsCostStatusReceived
     ];
 
     // The three customs report-type scopes.

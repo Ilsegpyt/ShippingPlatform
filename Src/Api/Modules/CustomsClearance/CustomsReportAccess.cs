@@ -87,21 +87,20 @@ public static class CustomsReportAccess
     }
 
     // ---------- Closed creator scope ----------
-    // The report executives see only the Closed shipments they created; Open shipments and the Inactive
-    // archive stay shared across the report. Super Admin and the supervisor (and any other role) see all.
+    // Roles listed here see only the Closed shipments they created. EMPTY since 2026-12-09 (user's decision):
+    // the three report executives now see every Closed shipment of their own report, like everyone else.
+    // Report scope (oceanimport / oceanexport / domestic) still applies. Add a role back here to re-enable it.
     private const string ClosedCreatorItemKey = "customs.closedCreatorFilter";
 
-    public static readonly IReadOnlySet<string> CreatorScopedExecutiveRoles = new HashSet<string>(StringComparer.Ordinal)
-    {
-        "Import Customs Clearance Operation Executive",
-        "Export Customs Clearance Operation Executive",
-        "Domestic Customs Clearance Operation Executive",
-    };
+    public static readonly IReadOnlySet<string> CreatorScopedExecutiveRoles = new HashSet<string>(StringComparer.Ordinal);
 
-    // The caller's user id when they are a report executive (Closed limited to their own), otherwise null.
+    // The caller's user id when their role is creator-scoped (Closed limited to their own), otherwise null.
     // Cached for the request.
     public static async Task<string?> GetClosedCreatorFilterAsync(HttpContext http, CancellationToken ct)
     {
+        if (CreatorScopedExecutiveRoles.Count == 0)
+            return null;
+
         if (http.Items.TryGetValue(ClosedCreatorItemKey, out var cached))
             return cached as string;
 
@@ -150,6 +149,23 @@ public static class CustomsReportAccess
                info.CreatedByUserId != creatorFilter
             ? Results.Forbid()
             : null;
+    }
+
+    // 403 unless the caller is Super Admin (active internal user whose role is "Super Admin",
+    // same rule as the permission handler). Returns null to continue.
+    public static async Task<IResult?> ForbidIfNotSuperAdminAsync(HttpContext http, CancellationToken ct)
+    {
+        var currentUser = http.RequestServices.GetRequiredService<ICurrentUser>();
+
+        if (currentUser.UserId == Guid.Empty)
+            return Results.Forbid();
+
+        var userAccessQueries = http.RequestServices.GetRequiredService<IUserAccessQueries>();
+        var access = await userAccessQueries.GetAccessInfoAsync(currentUser.UserId, ct);
+
+        return access is { IsActive: true, TokenType: "internal", RoleName: "Super Admin" }
+            ? null
+            : Results.Forbid();
     }
 
     // 403 when the caller may not access the given report.

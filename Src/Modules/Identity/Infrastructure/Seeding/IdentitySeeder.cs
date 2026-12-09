@@ -21,6 +21,8 @@ public sealed class IdentitySeeder
     private const string DomesticCustomsExecutiveDescription = "Customs clearance data entry and shipment processing for Domestic";
     private const string SupervisorCustomsRole = "Supervisor Customs Clearance Operation";
     private const string SupervisorCustomsDescription = "Manage customs clearance operations across all reports";
+    private const string CustomsManagerRole = "Customs Clearance Manager";
+    private const string CustomsManagerDescription = "Manage all FCL and Customs Clearance operations";
 
     private static readonly (string Name, string Description)[] BaselineRoles =
     {
@@ -35,6 +37,7 @@ public sealed class IdentitySeeder
         (ExportCustomsExecutiveRole, ExportCustomsExecutiveDescription),
         (DomesticCustomsExecutiveRole, DomesticCustomsExecutiveDescription),
         (SupervisorCustomsRole, SupervisorCustomsDescription),
+        (CustomsManagerRole, CustomsManagerDescription),
         ("Sales", "Manage leads, quotations, and customer inquiries"),
         ("Viewer", "Read-only access to view data"),
         ("Finance Manager", "Oversees Financial functions")
@@ -135,6 +138,11 @@ public sealed class IdentitySeeder
                 else if (name == SupervisorCustomsRole)
                 {
                     foreach (var permission in PermissionCatalog.SupervisorCustomsClearanceOperationPermissions)
+                        role.GrantPermission(permission);
+                }
+                else if (name == CustomsManagerRole)
+                {
+                    foreach (var permission in PermissionCatalog.CustomsClearanceManagerPermissions)
                         role.GrantPermission(permission);
                 }
 
@@ -416,7 +424,8 @@ public sealed class IdentitySeeder
     // Customs Clearance roles
     // ---------------------------------------------------------
     // Seeds the 3 report-scoped executives + the supervisor, retires the legacy unscoped executive
-    // (its users move to the Import executive), and removes dashboard access from the supervisor.
+    // (its users move to the Import executive), removes Platform Dashboard access from the supervisor,
+    // and seeds the Customs Clearance Manager.
     private async Task SeedCustomsClearanceRolesAsync(
         IReadOnlyCollection<Role> existingRoles,
         CancellationToken ct)
@@ -445,7 +454,7 @@ public sealed class IdentitySeeder
             SupervisorCustomsDescription,
             PermissionCatalog.SupervisorCustomsClearanceOperationPermissions);
 
-        // Temporary: no Platform Dashboard / Customs Dashboard for the supervisor.
+        // Temporary: no Platform Dashboard for the supervisor.
         foreach (var permission in PermissionCatalog.SupervisorCustomsClearanceOperationRevokedPermissions)
         {
             if (supervisor.HasPermission(permission))
@@ -455,6 +464,13 @@ public sealed class IdentitySeeder
                 supervisor.RevokePermission(permission);
             }
         }
+
+        // Customs Clearance Manager: all FCL + all Customs Clearance (Supplementary Data stays Super Admin only).
+        EnsureRoleWithPermissions(
+            existingRoles,
+            CustomsManagerRole,
+            CustomsManagerDescription,
+            PermissionCatalog.CustomsClearanceManagerPermissions);
 
         // Retire the legacy unscoped executive: move its users to the Import executive, then delete it.
         var legacyExecutive = existingRoles.FirstOrDefault(x => x.Name == LegacyCustomsExecutiveRole);

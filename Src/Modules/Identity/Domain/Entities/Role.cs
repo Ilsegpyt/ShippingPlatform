@@ -57,8 +57,10 @@ public sealed class Role : AggregateRoot<Guid>
 
     public void GrantPermission(PermissionKey key)
     {
+        // Store a fresh copy: permissions are an EF owned collection tracked by instance, so one shared
+        // PermissionCatalog instance granted to two roles in the same save would be stored for only one of them.
         if (!_permissions.Contains(key))
-            _permissions.Add(key);
+            _permissions.Add(PermissionKey.Of(key.Value));
     }
 
     public void RevokePermission(PermissionKey key) => _permissions.Remove(key);
