@@ -61,6 +61,14 @@ public sealed class UpdateExportContainerItemValidator
             .When(x => !string.IsNullOrWhiteSpace(x.ContainerNumber))
             .WithMessage(OperationContainer.InvalidNumberMessage);
 
+        RuleFor(x => x.DriverName)
+            .MaximumLength(200)
+            .WithMessage("Driver name cannot exceed 200 characters.");
+
+        RuleFor(x => x.DriverMobile)
+            .MaximumLength(50)
+            .WithMessage("Driver mobile cannot exceed 50 characters.");
+
         RuleFor(x => x.Destination)
             .Must(value => !string.IsNullOrWhiteSpace(value))
             .When(x => x.Destination is not null)

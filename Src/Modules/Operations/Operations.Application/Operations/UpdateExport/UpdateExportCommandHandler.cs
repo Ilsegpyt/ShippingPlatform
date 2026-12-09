@@ -12,6 +12,7 @@ namespace Operations.Application.Operations.UpdateExport;
 public sealed class UpdateExportCommandHandler(
     IOperationRepository operationRepository,
     IVehicleRepository vehicleRepository,
+    IDriverRepository driverRepository,
     IOperationsUnitOfWork unitOfWork,
     ICurrentUser currentUser)
     : IRequestHandler<UpdateExportCommand, Result<bool>>
@@ -132,6 +133,7 @@ public sealed class UpdateExportCommandHandler(
         operation.UpdateDuplicateCheckKey(null);
 
         var newlyAddedVehicles = new Dictionary<string, Vehicle>(StringComparer.OrdinalIgnoreCase);
+        var typedDrivers = new TypedDriverResolver(driverRepository);
 
         foreach (var item in command.Containers)
         {
@@ -274,9 +276,11 @@ public sealed class UpdateExportCommandHandler(
                 item.GateOutTime,
                 item.TransporterId,
                 resolvedVehicleId,
-                item.DriverId,
+                item.DriverId ?? await typedDrivers.ResolveAsync(item.DriverName, item.DriverMobile, ct),
                 item.MissingDocs,
-                item.MissingDocsReceivedDate);
+                item.MissingDocsReceivedDate,
+                item.DriverName,
+                item.DriverMobile);
 
             if (item.TruckGroupId.HasValue)
                 container.AssignTruckGroup(item.TruckGroupId.Value);

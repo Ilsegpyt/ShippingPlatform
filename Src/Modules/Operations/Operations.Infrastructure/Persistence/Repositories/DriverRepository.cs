@@ -58,6 +58,10 @@ public sealed class DriverRepository(OperationsDbContext dbContext) : IDriverRep
         return dbContext.Drivers.AnyAsync(x => x.DriverNumber.ToLower() == norm && !x.IsDeleted && (excludeId == null || x.Id != excludeId), cancellationToken);
     }
 
+    // Includes inactive drivers: DriverNumber is unique across all of them.
+    public Task<Driver?> GetByMobileAsync(string mobile, CancellationToken cancellationToken = default) =>
+        dbContext.Drivers.FirstOrDefaultAsync(x => x.DriverNumber == mobile || x.MobileNumber == mobile, cancellationToken);
+
     public async Task AddAsync(Driver driver, CancellationToken cancellationToken = default) =>
         await dbContext.Drivers.AddAsync(driver, cancellationToken);
 }

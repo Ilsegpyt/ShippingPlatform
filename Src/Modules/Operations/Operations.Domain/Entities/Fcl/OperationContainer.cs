@@ -1,4 +1,5 @@
 using BuildingBlocks.Domain;
+using Operations.Domain.Common;
 using Operations.Domain.Enums;
 
 namespace Operations.Domain.Entities.Fcl;
@@ -138,7 +139,9 @@ public class OperationContainer : Entity<Guid>
         Guid? vehicleId = null,
         Guid? driverId = null,
         string? missingDocs = null,
-        DateOnly? missingDocsReceivedDate = null)
+        DateOnly? missingDocsReceivedDate = null,
+        string? driverName = null,
+        string? driverMobile = null)
     {
         if (containerType.HasValue)
             ContainerType = containerType.Value;
@@ -189,8 +192,7 @@ public class OperationContainer : Entity<Guid>
         if (vehicleId.HasValue)
             VehicleId = vehicleId.Value;
 
-        if (driverId.HasValue)
-            DriverId = driverId.Value;
+        UpdateDriver(driverId, driverName, driverMobile);
 
         if (missingDocs is not null)
             MissingDocs = missingDocs;
@@ -214,7 +216,9 @@ public class OperationContainer : Entity<Guid>
         string? missingDocs,
         DateOnly? missingDocsReceivedDate,
         string? destination,
-        DateOnly? freeTimeTill)
+        DateOnly? freeTimeTill,
+        string? driverName = null,
+        string? driverMobile = null)
     {
         if (actualArrivalDate.HasValue)
             ActualArrivalDate = actualArrivalDate.Value;
@@ -257,8 +261,7 @@ public class OperationContainer : Entity<Guid>
         if (vehicleId.HasValue)
             VehicleId = vehicleId.Value;
 
-        if (driverId.HasValue)
-            DriverId = driverId.Value;
+        UpdateDriver(driverId, driverName, driverMobile);
 
         if (checkOutFromThePort.HasValue)
             CheckOutFromThePort = checkOutFromThePort.Value;
@@ -273,6 +276,20 @@ public class OperationContainer : Entity<Guid>
 
         if (freeTimeTill.HasValue)
             FreeTimeTill = freeTimeTill.Value;
+    }
+
+    // A driver from the list is stored by id, any other driver as typed. Nothing sent = not changed.
+    private void UpdateDriver(Guid? driverId, string? driverName, string? driverMobile)
+    {
+        var name = string.IsNullOrWhiteSpace(driverName) ? null : driverName.Trim();
+        var mobile = IdentifierNormalizer.Normalize(driverMobile);
+
+        if (driverId is null && name is null && mobile is null)
+            return;
+
+        DriverId = driverId;
+        DriverName = driverId.HasValue ? null : name;
+        DriverMobile = driverId.HasValue ? null : mobile;
     }
 
     // Blank and unchanged numbers are accepted, so older records with a wrong number can still be edited.

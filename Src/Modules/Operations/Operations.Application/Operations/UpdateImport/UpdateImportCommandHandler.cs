@@ -13,6 +13,7 @@ namespace Operations.Application.Operations.UpdateImport;
 public sealed class UpdateImportCommandHandler(
     IOperationRepository operationRepository,
     IVehicleRepository vehicleRepository,
+    IDriverRepository driverRepository,
     IOperationsUnitOfWork unitOfWork,
     ICurrentUser currentUser)
     : IRequestHandler<UpdateImportCommand, Result<bool>>
@@ -67,6 +68,7 @@ public sealed class UpdateImportCommandHandler(
 
         // Validate all referenced entities before modifying the operation.
         var newlyAddedVehicles = new Dictionary<string, Vehicle>(StringComparer.OrdinalIgnoreCase);
+        var typedDrivers = new TypedDriverResolver(driverRepository);
 
         foreach (var item in command.Containers)
         {
@@ -196,12 +198,14 @@ public sealed class UpdateImportCommandHandler(
                 item.ContainerNumber,
                 item.TransporterId,
                 resolvedVehicleId,
-                item.DriverId,
+                item.DriverId ?? await typedDrivers.ResolveAsync(item.DriverName, item.DriverMobile, ct),
                 item.CheckOutFromThePort,
                 item.MissingDocs,
                 item.MissingDocsReceivedDate,
                 item.Destination,
-                item.FreeTimeTill);
+                item.FreeTimeTill,
+                item.DriverName,
+                item.DriverMobile);
 
             if (item.TruckGroupId.HasValue)
                 container.AssignTruckGroup(item.TruckGroupId.Value);

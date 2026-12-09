@@ -542,9 +542,9 @@ public static class ExportOperationsExcelEndpoint
 
             "DriverNumber" => c?.Driver?.DriverNumber,
 
-            "DriverName" => c?.Driver?.Name,
+            "DriverName" => c?.DriverName ?? c?.Driver?.Name,
 
-            "DriverMobile" => c?.Driver?.MobileNumber,
+            "DriverMobile" => c?.DriverMobile ?? c?.Driver?.MobileNumber,
 
             "VehicleNumber" => c?.Vehicle?.CarNumber,
 

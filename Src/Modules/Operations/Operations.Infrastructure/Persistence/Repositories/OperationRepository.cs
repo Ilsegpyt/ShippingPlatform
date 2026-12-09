@@ -644,6 +644,8 @@ public sealed class OperationRepository(
                 x.Containers.Any(c =>
                     (c.ContainerNumber != null && EF.Functions.Like(c.ContainerNumber, $"%{term}%")) ||
                     (c.Destination != null && EF.Functions.Like(c.Destination, $"%{term}%")) ||
+                    (c.DriverName != null && EF.Functions.Like(c.DriverName, $"%{term}%")) ||
+                    (c.DriverMobile != null && EF.Functions.Like(c.DriverMobile, $"%{term}%")) ||
                     (c.Driver != null && EF.Functions.Like(c.Driver.Name, $"%{term}%")) ||
                     (c.Driver != null && c.Driver.MobileNumber != null && EF.Functions.Like(c.Driver.MobileNumber, $"%{term}%")) ||
                     (c.Vehicle != null && c.Vehicle.CarNumber != null && EF.Functions.Like(c.Vehicle.CarNumber, $"%{term}%")) ||

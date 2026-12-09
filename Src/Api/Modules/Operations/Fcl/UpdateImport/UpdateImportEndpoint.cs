@@ -42,8 +42,10 @@ public static class UpdateImportEndpoint
                             x.Destination,
                             x.FreeTimeTill,
                             x.CarNumber,
-                            TruckGroupId: x.TruckGroupId,
-                            ClearFields: x.ClearFields))
+                            x.DriverName,
+                            x.DriverMobile,
+                            x.TruckGroupId,
+                            x.ClearFields))
                         .ToList(),
                     request.RequiredOffloadingDate,
                     request.RequiredOffloadingTime,
